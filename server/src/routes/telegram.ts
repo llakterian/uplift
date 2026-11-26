@@ -26,7 +26,7 @@ function isAuthorized(c: { req: { header: (k: string) => string | undefined } },
 
 app.post('/webhook', async (c) => {
   if (!c.env.TG_WEBHOOK_SECRET) {
-    console.error('TG_WEBHOOK_SECRET is not configured — refusing Telegram webhook traffic')
+    console.error('TG_WEBHOOK_SECRET is not configured, refusing Telegram webhook traffic')
     return c.json({ error: 'Webhook not configured' }, 503)
   }
 

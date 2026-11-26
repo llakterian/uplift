@@ -9,7 +9,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['logo.jpg', 'icons/*.svg', 'icons/*.png'],
       manifest: {
-        name: 'Uplift — Your Daily Dose of Good News',
+        name: 'Uplift: Your Daily Dose of Good News',
         short_name: 'Uplift',
         description: 'A curated, AI-filtered feed of positive news from around the world.',
         theme_color: '#22a05a',

@@ -55,7 +55,7 @@ app.use('/api/*', async (c, next) => {
   await next()
 })
 
-// Stricter limit on the image proxy — it is the most outbound-request heavy route.
+// Stricter limit on the image proxy. It is the most outbound-request heavy route.
 app.use('/api/image-proxy', async (c, next) => {
   const ip = c.req.header('cf-connecting-ip') || 'unknown'
   const isAllowed = await checkRateLimitKV(c.env.UPLIFT_CACHE, `img:${ip}`, 30, 60)
@@ -74,7 +74,7 @@ const FETCH_TIMEOUT_MS = 10000
 /**
  * Fetch a remote image with SSRF protection.
  *
- * Redirects are followed manually so that every hop is re-validated — a public
+ * Redirects are followed manually so that every hop is re-validated. A public
  * URL that 302s to 169.254.169.254 must not be able to reach cloud metadata.
  */
 async function fetchImageSafely(
@@ -260,7 +260,7 @@ app.get('/api/push/vapid-public-key', (c) => {
  * Apply the security headers to a response that is returned directly.
  *
  * Hono merges `c.header()` values into responses created with `c.json()`, but
- * NOT into a raw `Response` returned by a handler — which is what the asset
+ * NOT into a raw `Response` returned by a handler, which is what the asset
  * fetcher below produces. Without this, the HTML shell (and therefore the
  * whole app) would be served without a Content-Security-Policy.
  */
@@ -289,7 +289,7 @@ app.get('*', async (c) => {
   const response = await assets.fetch(assetUrl.toString())
 
   if (response.status === 404) {
-    // SPA fallback — the client uses hash routing, so unknown paths still
+    // SPA fallback. The client uses hash routing, so unknown paths still
     // resolve to the app shell.
     const indexUrl = new URL('/index.html', url.origin)
     return withSecurityHeaders(await assets.fetch(indexUrl.toString()))

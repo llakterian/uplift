@@ -8,7 +8,7 @@
  * Trade-off: localStorage is readable by any script running on the origin, so
  * this depends on the strict Content-Security-Policy (no inline scripts, no
  * unsafe-eval) to limit XSS exposure. The upgrade path is an httpOnly,
- * SameSite cookie plus CSRF tokens — see SECURITY.md.
+ * SameSite cookie plus CSRF tokens, see SECURITY.md.
  */
 
 const TOKEN_KEY = 'uplift_session'
@@ -31,7 +31,7 @@ export function getToken(): string | null {
 export function setToken(token: string): void {
   try {
     localStorage.setItem(TOKEN_KEY, token)
-  } catch { /* storage unavailable (private mode) — session stays in memory */ }
+  } catch { /* storage unavailable (private mode), session stays in memory */ }
 }
 
 export function clearToken(): void {
@@ -99,7 +99,7 @@ export async function logout(): Promise<void> {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       })
-    } catch { /* best effort — the local token is cleared regardless */ }
+    } catch { /* best effort. The local token is cleared regardless */ }
   }
   clearToken()
 }
@@ -115,7 +115,7 @@ export async function fetchSessionUser(): Promise<AuthUser | null> {
   try {
     const res = await fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } })
     if (!res.ok) {
-      // Expired or revoked session — drop the stale token.
+      // Expired or revoked session, drop the stale token.
       if (res.status === 401) clearToken()
       return null
     }

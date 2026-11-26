@@ -6,12 +6,12 @@
    DESIGN TOKENS: X/TWITTER THEME (2026)
    ============================================= */
 :root {
-  /* Core Palette — EasyUI-inspired modern accent */
+  /* Core Palette: EasyUI-inspired modern accent */
   --brand-x: #2563eb;       /* primary accent */
   --brand-x-dark: #1d4ed8;
   --brand-green: #10b981;   /* success/amplify */
 
-  /* System Backgrounds — soft, layered surfaces */
+  /* System Backgrounds, soft, layered surfaces */
   --bg: #f5f7fa;
   --bg-surface: #ffffff;
   --bg-muted: #eef1f5;
@@ -24,7 +24,7 @@
   --text-muted: #64748b;
   --text-link: var(--brand-x);
 
-  /* Shadows — soft elevation */
+  /* Shadows, soft elevation */
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
   --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
   --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.10);
@@ -81,7 +81,7 @@ h1, h2, h3, h4 {
 }
 
 /* =============================================
-   X LAYOUT SHELL — Fixed left nav + centered feed
+   X LAYOUT SHELL: Fixed left nav + centered feed
    ============================================= */
 .app-container {
   width: 100%;
@@ -90,7 +90,7 @@ h1, h2, h3, h4 {
   position: relative;
 }
 
-/* Left sidebar — X-style navigation */
+/* Left sidebar: X-style navigation */
 .sidebar-desktop {
   width: 68px;
   flex-shrink: 0;
@@ -176,7 +176,7 @@ h1, h2, h3, h4 {
   }
 }
 
-/* Main content area — centered narrow feed */
+/* Main content area, centered narrow feed */
 .main-content {
   flex: 1;
   min-width: 0;
@@ -195,7 +195,7 @@ h1, h2, h3, h4 {
 }
 
 /* =============================================
-   COMPONENTS — X-style
+   COMPONENTS: X-style
    ============================================= */
 
 /* Glass navbar in header area */
@@ -678,7 +678,7 @@ h1, h2, h3, h4 {
 }
 
 /* =============================================
-   X AVATAR — Circular profile pics
+   X AVATAR: Circular profile pics
    ============================================= */
 .x-avatar {
   width: 40px;
@@ -706,7 +706,7 @@ h1, h2, h3, h4 {
   background: var(--bg-muted);
 }
 
-/* X Post Actions bar — Reply/Retweet/Like/Share */
+/* X Post Actions bar: Reply/Retweet/Like/Share */
 .x-post-actions {
   display: flex;
   align-items: center;
@@ -1145,7 +1145,7 @@ img {
    RAREUI-INSPIRED PREMIUM EFFECTS
    ============================================= */
 
-/* GlowCard — mouse-tracking border glow */
+/* GlowCard, mouse-tracking border glow */
 .glow-card {
   position: relative;
   overflow: hidden;

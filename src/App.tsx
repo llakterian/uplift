@@ -121,7 +121,7 @@ export default function App() {
     <HashRouter>
       <div className="bg-[var(--bg)] min-h-screen text-[var(--text-primary)]">
         <div className="app-container">
-          {/* Desktop Left Navigation — X-style */}
+          {/* Desktop Left Navigation: X-style */}
           <aside className="sidebar-desktop">
             {/* Uplift Logo */}
             <NavLink to="/" className="nav-item logo-item" style={{ marginTop: 4 }}>
@@ -159,7 +159,7 @@ export default function App() {
               <Plus size={22} strokeWidth={2.5} />
             </button>
 
-            {/* Profile — session avatar */}
+            {/* Profile, session avatar */}
             <button
               className="sidebar-tweet-btn"
               style={{ background: 'transparent', marginTop: 0 }}
@@ -232,7 +232,7 @@ export default function App() {
             <div className="lg:hidden" style={{ height: 56 }} />
           </main>
 
-          {/* Right sidebar — trending / verified sources */}
+          {/* Right sidebar, trending / verified sources */}
           <aside className="hidden lg:block" style={{ width: 350, flexShrink: 0 }}>
             <div className="fixed" style={{ width: 350, padding: '12px 24px 0 24px' }}>
               {/* Search bar */}

@@ -1,4 +1,4 @@
-# Uplift — Good News Aggregation Platform
+# Uplift: Good News Aggregation Platform
 
 A production-ready good news aggregation platform built with React, TypeScript,
 and Cloudflare Workers. Uplift curates positive stories from multiple sources
@@ -59,7 +59,7 @@ npm run dev                    # http://localhost:5173
 
 The Vite dev server proxies `/api` to `http://localhost:8787`.
 
-> The app is fully usable without any API keys — the Worker falls back to a
+> The app is fully usable without any API keys. The Worker falls back to a
 > heuristic positivity classifier. Keys unlock AI features, the Creators
 > Circle sync, Telegram notifications and push.
 
@@ -128,19 +128,19 @@ The Worker serves the built frontend from `../dist` and proxies API requests.
 
 Defined in `server/src/services/feed.ts`:
 
-- **Reddit** — positive communities (`r/UpliftingNews`, `r/GoodNews`, …)
-- **RSS** — good-news networks (Good News Network, Positive News, Upworthy, …)
-- **Dev.to** — technology and career articles
-- **Mastodon** — `#goodnews`, `#uplift`, `#nature` hashtags
-- **Hacker News** — Show HN
-- **X / Twitter** — positive accounts (requires `X_BEARER_TOKEN`)
+- **Reddit**: positive communities (`r/UpliftingNews`, `r/GoodNews`, …)
+- **RSS**: good-news networks (Good News Network, Positive News, Upworthy, …)
+- **Dev.to**: technology and career articles
+- **Mastodon**: `#goodnews`, `#uplift`, `#nature` hashtags
+- **Hacker News**: Show HN
+- **X / Twitter**: positive accounts (requires `X_BEARER_TOKEN`)
 
 `GET /api/feed/sources` returns the live list.
 
 ### UI
 
 - X.com-style compact feed with category filtering
-- Positivity filter slider (0–100%)
+- Positivity filter slider (0 to 100%)
 - Clickable image lightbox with zoom
 - Language switcher (EN / SW)
 - Auto-refresh with background updates
@@ -165,27 +165,27 @@ Defined in `server/src/services/feed.ts`:
 
 | Endpoint | Method | Auth | Description |
 |---|---|---|---|
-| `/api/feed` | GET | – | Curated feed (paginated, filtered by category/score) |
+| `/api/feed` | GET | n/a | Curated feed (paginated, filtered by category/score) |
 | `/api/feed/daily-digest` | GET | optional | Daily digest with AI intro; `?stream=true` for SSE |
-| `/api/feed/why-this` | POST | – | AI explanation for a story |
-| `/api/feed/sources` | GET | – | List the curated content sources |
-| `/api/feed/rss` | GET | – | Fetch a curated RSS feed by name |
-| `/api/feed/reddit/:subreddit` | GET | – | Posts from a single subreddit |
-| `/api/categories` | GET | – | Static category list |
+| `/api/feed/why-this` | POST | n/a | AI explanation for a story |
+| `/api/feed/sources` | GET | n/a | List the curated content sources |
+| `/api/feed/rss` | GET | n/a | Fetch a curated RSS feed by name |
+| `/api/feed/reddit/:subreddit` | GET | n/a | Posts from a single subreddit |
+| `/api/categories` | GET | n/a | Static category list |
 | `/api/bookmarks` | GET / POST / DELETE | session | User bookmarks |
-| `/api/auth/register` | POST | – | Create an account (returns a session token) |
-| `/api/auth/login` | POST | – | Sign in (returns a session token) |
+| `/api/auth/register` | POST | n/a | Create an account (returns a session token) |
+| `/api/auth/login` | POST | n/a | Sign in (returns a session token) |
 | `/api/auth/me` | GET | session | Current user profile |
 | `/api/auth/logout` | POST | session | Revoke the current session |
-| `/api/auth/x` | GET | – | X OAuth entry point (stub) |
-| `/api/circle/directory` | GET | – | Verified creators directory |
-| `/api/circle/feed` | GET | – | Circle posts feed |
-| `/api/circle/leaderboard` | GET | – | Creator leaderboard |
-| `/api/circle/join` | POST | – | Apply to join the Circle |
-| `/api/circle/amplify` | POST | – | Record an amplification |
-| `/api/image-proxy` | GET | – | SSRF-safe image proxy |
+| `/api/auth/x` | GET | n/a | X OAuth entry point (stub) |
+| `/api/circle/directory` | GET | n/a | Verified creators directory |
+| `/api/circle/feed` | GET | n/a | Circle posts feed |
+| `/api/circle/leaderboard` | GET | n/a | Creator leaderboard |
+| `/api/circle/join` | POST | n/a | Apply to join the Circle |
+| `/api/circle/amplify` | POST | n/a | Record an amplification |
+| `/api/image-proxy` | GET | n/a | SSRF-safe image proxy |
 | `/api/push/subscribe` | POST | session | Register a push subscription |
-| `/api/push/vapid-public-key` | GET | – | VAPID public key |
+| `/api/push/vapid-public-key` | GET | n/a | VAPID public key |
 | `/telegram-webhook/webhook` | POST | secret token | Telegram updates |
 
 Protected endpoints expect `Authorization: Bearer <session-token>`.
@@ -241,7 +241,7 @@ uplift/
 
 `main` should be protected from force pushes and deletions. Note that
 **classic branch protection and repository rulesets are only available on
-public repositories or on a paid GitHub plan** — on a private repository under
+public repositories or on a paid GitHub plan**, on a private repository under
 a free plan GitHub returns:
 
 > Upgrade to GitHub Pro or make this repository public to enable this feature.

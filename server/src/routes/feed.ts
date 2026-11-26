@@ -11,7 +11,7 @@ const app = new Hono<{ Bindings: Env }>()
 
 /**
  * Cache key for a feed variant. Pagination is applied after the cached list is
- * read, so the key deliberately excludes page/limit — otherwise every page
+ * read, so the key deliberately excludes page/limit, otherwise every page
  * would trigger its own full re-fetch of all upstream sources.
  */
 function feedCacheKey(category: string | undefined, minScore: number): string {
@@ -249,7 +249,7 @@ app.get('/daily-digest', async (c) => {
     }
   })
 
-  // Reflect the caller's origin only when it is allowlisted — a wildcard
+  // Reflect the caller's origin only when it is allowlisted. A wildcard
   // origin is invalid alongside credentialed requests.
   const allowedOrigin = corsOriginFor(c.env, c.req.header('Origin'))
   const corsHeaders: Record<string, string> = {

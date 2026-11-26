@@ -42,7 +42,7 @@ archive. **Treat these keys as compromised and rotate them regardless.**
 
 **NVIDIA API keys**
 1. Revoke the keys in the NVIDIA API catalogue.
-2. Note that **the current code does not use these keys** — AI features call
+2. Note that **the current code does not use these keys**: AI features call
    Groq (`GROQ_API_KEY`). They were dead configuration, so simply removing
    them is safe. They are kept commented-out in `.env.example` for reference.
 
@@ -93,7 +93,7 @@ It is protected by:
 - Blocking of internal TLDs (`.local`, `.internal`, `.home.arpa`, `.lan`, …)
   and single-label hostnames.
 - **Redirects are followed manually**, up to 3 hops, and every hop is
-  re-validated — a public URL that redirects to cloud metadata is rejected.
+  re-validated. A public URL that redirects to cloud metadata is rejected.
 - Response size cap (8 MB) and a 10 s timeout.
 - Optional domain allowlist via `IMAGE_PROXY_ALLOWED_DOMAINS`.
 - A stricter rate limit (30/min/IP) than the global limit.
@@ -127,7 +127,7 @@ It is protected by:
 ### Rate limiting
 
 A KV-backed sliding window. KV is eventually consistent, so this is a **soft**
-limit that blunts brute force and scraping — it is not a hard security
+limit that blunts brute force and scraping. It is not a hard security
 boundary, and it fails open if KV is unavailable.
 
 ### Webhook authentication

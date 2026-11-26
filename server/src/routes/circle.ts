@@ -14,7 +14,7 @@ const VALID_CATEGORIES = [
 app.post('/join', async (c) => {
   if (!c.env.DB) return c.json({ error: 'Database not configured' }, 500)
 
-  // Application endpoint — throttle it so the creator table cannot be spammed.
+  // Application endpoint, throttle it so the creator table cannot be spammed.
   const ip = c.req.header('cf-connecting-ip') || 'unknown'
   const allowed = await checkRateLimitKV(c.env.UPLIFT_CACHE, `circle-join:${ip}`, 5, 3600)
   if (!allowed) return c.json({ error: 'Too many applications. Try again later.' }, 429)
@@ -65,7 +65,7 @@ app.post('/join', async (c) => {
     if (!result.success) return c.json({ error: 'Handle already requested' }, 400)
 
     // TODO: replace with a real transactional email provider (Resend/SendGrid).
-    console.log(`[circle] New application: @${handle} — ${sanitizeHtml(String(name ?? ''), 100)}`)
+    console.log(`[circle] New application: @${handle}, ${sanitizeHtml(String(name ?? ''), 100)}`)
 
     return c.json({ success: true, message: 'Join request submitted' })
   } catch (error: any) {

@@ -57,7 +57,7 @@ export async function getSessionUser(c: Context<{ Bindings: Env }>): Promise<Ses
 /**
  * Middleware that rejects requests without a valid session.
  *
- * Usage: `app.use('/api/bookmarks', requireAuth)` — the resolved user is
+ * Usage: `app.use('/api/bookmarks', requireAuth)`. The resolved user is
  * available downstream via `getSessionUser(c)`.
  */
 export async function requireAuth(c: Context<{ Bindings: Env }>, next: () => Promise<void>) {
