@@ -1,5 +1,6 @@
 import type { Env, FeedItem } from '../types'
 import { sanitizeHtml, isValidSubreddit, isValidHttpUrl } from './security'
+import { fetchFreeSources } from './upliftSources'
 
 // ---------------------------------------------------------------------------
 // Text cleaning helpers
@@ -31,15 +32,30 @@ function stripBoilerplate(text: string): string {
     .trim()
 }
 
-function scorePositivity(title: string, content: string): number {
+export function scorePositivity(title: string, content: string): number {
   const text = `${title} ${content}`.toLowerCase()
-  const positiveWords = ['good news', 'breakthrough', 'cure', 'rescue', 'saved', 'hero', 'inspiring', 'amazing', 'incredible', 'milestone', 'record-breaking', 'healing', 'volunteer', 'donate', 'hope', 'joy', 'celebrate', 'miracle', 'success', 'discovered', 'innovation', 'progress', 'solution', 'thriving', 'recovery', 'uplift', 'positive', 'beautiful', 'kindness', 'compassion', 'generosity']
-  const negativeWords = ['death', 'killed', 'murder', 'war', 'disaster', 'crisis', 'crash', 'tragic', 'corruption', 'scandal', 'abuse', 'terror', 'attack', 'victim', 'violence', 'shooting', 'bomb', 'threat', 'bankrupt', 'collapse']
-  let score = 6
-  for (const w of positiveWords) if (text.includes(w)) score += 0.5
-  for (const w of negativeWords) if (text.includes(w)) score -= 1
+  // A headline that says "isn't good news" or "bad news" carries the phrase
+  // inside a negation, so check the negatives before crediting anything.
+  if (/is(n.t| not) (a )?(good|uplifting)|no good news|bad news|little to celebrate/
+      .test(text)) {
+    return 2
+  }
+  const positiveWords = ['good news', 'breakthrough', 'cure', 'rescue', 'rescued', 'saved', 'hero', 'heroes', 'inspiring', 'amazing', 'incredible', 'milestone', 'record-breaking', 'healing', 'volunteer', 'volunteers', 'donate', 'donated', 'donation', 'hope', 'joy', 'celebrate', 'miracle', 'success', 'discovered', 'discovery', 'innovation', 'progress', 'solution', 'thriving', 'recovery', 'uplift', 'uplifting', 'positive', 'beautiful', 'kindness', 'compassion', 'generosity', 'heartwarming', 'won', 'wins', 'win', 'achievement', 'award', 'awarded', 'protected', 'conservation', 'restored', 'recovered', 'first-ever', 'historic', 'record', 'raise', 'raised', 'helping', 'help', 'saves', 'lives', 'families']
+  // Sports and business coverage borrow the words of good news constantly. A
+  // headline about a quarterback's knee is not a good news story.
+  const noiseMarkers = ['nfl', 'nba', 'mlb', 'nhl', 'premier league', 'touchdown', 'quarterback', 'quarterbacks', 'chiefs', 'seahawks', 'patriots', 'dolphins', 'cowboys', 'packers', 'steelers', 'packers', 'quarterback', 'injury report', 'torn acl', 'acl', 'hamstring', 'rosters', 'playoffs', 'game recap', 'matchup', 'game 2', 'week 1', 'spread', 'betting odds', 'sports', 'stocks', 'earnings', 'shares', 'quarterly results', 'crypto price', 'bitcoin', 'sec ', 'trial', 'verdict', 'impeachment', 'scandal']
+  let score = 5
+  let positives = 0
+  for (const w of positiveWords) if (text.includes(w)) { score += 0.6; positives += 1 }
+  for (const w of noiseMarkers) if (text.includes(w)) score -= 2
+  for (const w of ['death', 'killed', 'murder', 'war', 'disaster', 'crisis', 'crash', 'tragic', 'corruption', 'scandal', 'abuse', 'terror', 'attack', 'victim', 'violence', 'shooting', 'bomb', 'threat', 'bankrupt', 'collapse']) {
+    if (text.includes(w)) score -= 1.5
+  }
+  // One borrowed word is not good news. Two or more is a real signal.
+  if (positives < 2 && score > 7) score = 7
   return Math.max(1, Math.min(10, Math.round(score)))
 }
+
 
 // Positive subreddits
 // Dev.to tags
@@ -504,16 +520,25 @@ export async function fetchXTwitterPosts(username: string, bearerToken?: string)
   } catch { return [] }
 }
 
+/**
+ * Items below this score are dropped here, on the server, so the browser never
+ * receives a page of neutral or negative stories. The slider in the UI filters
+ * the survivors; it is not the first line of defence.
+ */
+export const POSITIVITY_FLOOR = 7
+
 export async function fetchAllSources(env: Env): Promise<FeedItem[]> {
   const results = await Promise.allSettled([
-    ...POSITIVE_REDDIT_SUBS.map(sub => fetchRedditPosts(sub)),
-    ...POSITIVE_RSS_FEEDS.slice(0, 10).map(feed => fetchRSSFeed(feed.url, feed.name)),
+    // Free, keyless pack: Google News, Lemmy, Mastodon, worldwide RSS, science
+    // and fun APIs. These are the sources that answer from a Worker address.
+    fetchFreeSources(),
+    // Free feeds and communities that still work.
     ...POSITIVE_DEVTO_TAGS.map(tag => fetchDevToArticles(tag)),
-    // Optionally fetch HN + Mastodon if we want more sources
-    ...MASTODON_INSTANCES.slice(0, 2).map(m => fetchMastodonPosts(m.instance, m.tag)),
-    fetchHackerNewsShow(),
-    // X/Twitter feeds with fallback to RSS
-    ...X_POSITIVE_ACCOUNTS.slice(0, 3).map(account => fetchXTwitterPosts(account, env.X_BEARER_TOKEN))
+    ...POSITIVE_RSS_FEEDS.slice(0, 10).map(feed => fetchRSSFeed(feed.url, feed.name)),
+    // Kept on for the day they come back: Reddit answers 403 from Workers, and
+    // X needs a bearer token that is not present on the free tier.
+    ...POSITIVE_REDDIT_SUBS.map(sub => fetchRedditPosts(sub)),
+    ...X_POSITIVE_ACCOUNTS.slice(0, 2).map(account => fetchXTwitterPosts(account, env.X_BEARER_TOKEN))
   ])
 
   const allPosts: FeedItem[] = []
@@ -522,5 +547,14 @@ export async function fetchAllSources(env: Env): Promise<FeedItem[]> {
       allPosts.push(...result.value)
     }
   }
-  return allPosts
+  // Deduplicate before the floor so one story cannot occupy the slot twice.
+  const seen = new Set<string>()
+  const deduped: FeedItem[] = []
+  for (const p of allPosts) {
+    const key = (p.sourceUrl || '').split('?')[0] || p.id
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    deduped.push(p)
+  }
+  return deduped.filter(p => (p.positivityScore || 0) >= POSITIVITY_FLOOR)
 }

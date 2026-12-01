@@ -17,6 +17,7 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -102,6 +103,42 @@ def check_devto(tag: str) -> tuple[str, int, str]:
     return str(status), count, tag
 
 
+def check_google_news(q: str, locale: str) -> tuple[str, int, str]:
+    lang, region = locale.split("-")
+    url = ("https://news.google.com/rss/search?q=" + urllib.parse.quote(q)
+           + f"&hl={lang}-{region}&gl={region}&ceid={region}:{lang}")
+    try:
+        status, body = get(url)
+        items = len(re.findall(r"<item[\s>]", body))
+        return str(status), items, f"gn:{q}"
+    except urllib.error.HTTPError as exc:
+        return f"HTTP {exc.code}", 0, f"gn:{q}"
+    except Exception as exc:
+        return type(exc).__name__, 0, f"gn:{q}"
+
+
+def check_lemmy(instance: str) -> tuple[str, int, str]:
+    try:
+        status, body = get(f"{instance}/api/v3/post/list?limit=25&sort=Hot&type=Local",
+                           timeout=20)
+        posts = len(json.loads(body).get("posts", []))
+        return str(status), posts, f"lemmy:{instance}"
+    except urllib.error.HTTPError as exc:
+        return f"HTTP {exc.code}", 0, f"lemmy:{instance}"
+    except Exception as exc:
+        return type(exc).__name__, 0, f"lemmy:{instance}"
+
+
+def check_mastodon_tag(host: str, tag: str) -> tuple[str, int, str]:
+    try:
+        status, body = get(f"https://{host}/api/v1/timelines/tag/{tag}?limit=5")
+        return str(status), len(json.loads(body)), f"{host} #{tag}"
+    except urllib.error.HTTPError as exc:
+        return f"HTTP {exc.code}", 0, f"{host} #{tag}"
+    except Exception as exc:
+        return type(exc).__name__, 0, f"{host} #{tag}"
+
+
 def main() -> int:
     sources = read_sources()
     rows: list[tuple[str, int, str]] = []
@@ -111,6 +148,32 @@ def main() -> int:
         rows.append(check_reddit(sub))
     for tag in sources["devto"]:
         rows.append(check_devto(tag))
+    # Free pack: Google News queries, Lemmy and Mastodon tags.
+    src = SERVER.parent / "upliftSources.ts"
+    if src.is_file():
+        text = src.read_text(encoding="utf-8")
+        for q, locale in re.findall(
+                r"\{\s*q:\s*'([^']+)',\s*category:\s*'[^']+',\s*locale:\s*'([^']+)'\s*\}", text):
+            rows.append(check_google_news(q, locale))
+        for inst in re.findall(r"const LEMMY_INSTANCES = \[(.*?)\]", text, re.DOTALL):
+            for host in re.findall(r"'(https://[^']+)'", inst):
+                rows.append(check_lemmy(host))
+        for tag in re.findall(r"const MASTODON_TAGS = \[(.*?)\]", text, re.DOTALL):
+            for name in re.findall(r"'([^']+)'", tag):
+                rows.append(check_mastodon_tag("mastodon.social", name))
+    # JSON APIs behind the science, books and fun cards.
+    for name, url in (
+        ("spaceflight", "https://api.spaceflightnewsapi.net/v4/articles?limit=3"),
+        ("openlibrary", "https://openlibrary.org/search.json?q=hope&limit=3"),
+        ("dogceo", "https://dog.ceo/api/breeds/image/random/3"),
+    ):
+        try:
+            status, body = get(url)
+            rows.append((str(status), 1 if body else 0, name))
+        except urllib.error.HTTPError as exc:
+            rows.append((f"HTTP {exc.code}", 0, name))
+        except Exception as exc:
+            rows.append((type(exc).__name__, 0, name))
 
     width = max(len(r[2]) for r in rows) if rows else 20
     dead = 0
