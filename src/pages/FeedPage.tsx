@@ -19,6 +19,7 @@ interface FeedPageProps {
     onToggleBookmark: (id: string) => void
     lang: Language
     searchQuery?: string
+    onSearchClear?: () => void
 }
 
 export default function FeedPage({
@@ -30,6 +31,7 @@ export default function FeedPage({
     onToggleBookmark,
     lang,
     searchQuery = '',
+    onSearchClear,
 }: FeedPageProps) {
     const [allFeed, setAllFeed] = useState<FeedItem[]>([])
     const [loading, setLoading] = useState(true)
@@ -85,7 +87,7 @@ export default function FeedPage({
     const filtered = allFeed.filter(item => {
         const passesScore = item.positivityScore >= positivityFilter / 10
         const passesCategory = selectedCategories.length === 0 || selectedCategories.includes(item.category)
-        const passesSearch = searchQuery === '' || 
+        const passesSearch = searchQuery === '' ||
             item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
             item.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
             item.sourceName.toLowerCase().includes(searchQuery.toLowerCase())
@@ -94,6 +96,42 @@ export default function FeedPage({
 
     const shown = filtered.slice(0, visible)
     const hasMore = visible < filtered.length
+
+    // Why the feed is empty matters more than the fact that it is empty. Name
+    // the gate that removed every story, and offer the one change that opens it.
+    const gates = [
+        {
+            id: 'score',
+            active: positivityFilter > 0,
+            hidden: allFeed.filter(i => i.positivityScore < positivityFilter / 10).length,
+            relax: () => onPositivityFilterChange(Math.max(0, positivityFilter - 25)),
+            label: lang === 'sw' ? 'Kipimo cha furaha' : 'The positivity filter',
+            hint: lang === 'sw'
+                ? `Inazuia hadithi chini ya ${positivityFilter}%.`
+                : `Hides stories below ${positivityFilter}% positive.`,
+        },
+        {
+            id: 'category',
+            active: selectedCategories.length > 0,
+            hidden: allFeed.filter(i => !selectedCategories.includes(i.category)).length,
+            relax: () => onCategoriesChange([]),
+            label: lang === 'sw' ? 'Kategoria' : 'The category filter',
+            hint: lang === 'sw'
+                ? `Unaweka kategoria kama ${selectedCategories.join(', ')}.`
+                : `Only ${selectedCategories.join(', ')} selected.`,
+        },
+        {
+            id: 'search',
+            active: searchQuery.trim() !== '',
+            hidden: allFeed.length,
+            relax: () => onSearchClear?.(),
+            label: lang === 'sw' ? 'Utafutaji' : 'The search',
+            hint: lang === 'sw'
+                ? `Hakuna mambo yanayolingana na "${searchQuery}".`
+                : `Nothing matches "${searchQuery}".`,
+        },
+    ]
+    const blocking = gates.filter(g => g.active && g.hidden > 0)
 
     const handleDeepDive = async (item: FeedItem) => {
         setDeepDiveItem(item)
@@ -159,7 +197,7 @@ export default function FeedPage({
 
             {/* Intro banner */}
             {intro && (
-                <div className="px-4 py-3 border-b border-[var(--border)]" style={{ background: 'hsla(203, 89%, 53%, 0.05)' }}>
+                <div className="px-4 py-3 border-b border-[var(--border)]" style={{ background: 'color-mix(in srgb, var(--brand-x) 8%, transparent)' }}>
                     <p className="x-feed-intro">
                         <Sparkles size={12} className="text-[var(--brand-x)]" />
                         {intro.length > 120 ? intro.substring(0, 120) + '...' : intro}
@@ -189,10 +227,41 @@ export default function FeedPage({
             ) : filtered.length === 0 ? (
                 <div className="x-empty">
                     <Heart size={40} style={{ color: 'var(--text-muted)' }} />
-                    <p>No stories match</p>
-                    <p>Try lowering the positivity filter.</p>
-                    <button onClick={() => { onPositivityFilterChange(70); onCategoriesChange([]) }} className="btn btn-primary" style={{ padding: '10px 20px', fontSize: '14px' }}>
-                        Reset filters
+                    <p>{lang === 'sw' ? 'Hakuna hadithi inayoonyesha' : 'No stories match'}</p>
+                    {blocking.length > 0 ? (
+                        <>
+                            <p>
+                                {lang === 'sw'
+                                    ? `Hadithi ${blocking.reduce((n, g) => n + g.hidden, 0)} zilihinjika.`
+                                    : `${blocking.reduce((n, g) => n + g.hidden, 0)} stories are being held back.`}
+                            </p>
+                            <div className="gate-list">
+                                {blocking.map(g => (
+                                    <div className="gate-row" key={g.id}>
+                                        <div>
+                                            <strong>{g.label}</strong>
+                                            <span>{g.hint}</span>
+                                        </div>
+                                        <button className="btn btn-outline" onClick={g.relax}>
+                                            {lang === 'sw' ? 'Weka sawa' : 'Relax this'}
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </>
+                    ) : (
+                        <p>
+                            {lang === 'sw'
+                                ? 'Chanzo kimeisha kurusha. Jaribu upya.'
+                                : 'The feeds have nothing to show yet. Try refreshing.'}
+                        </p>
+                    )}
+                    <button
+                        className="btn btn-primary"
+                        style={{ padding: '10px 20px', fontSize: '14px' }}
+                        onClick={() => { onPositivityFilterChange(70); onCategoriesChange([]); onSearchClear?.() }}
+                    >
+                        {lang === 'sw' ? 'Anza upya' : 'Reset filters'}
                     </button>
                 </div>
             ) : (

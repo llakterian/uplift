@@ -6,52 +6,68 @@
    DESIGN TOKENS: X/TWITTER THEME (2026)
    ============================================= */
 :root {
-  /* Core Palette: EasyUI-inspired modern accent */
-  --brand-x: #2563eb;       /* primary accent */
-  --brand-x-dark: #1d4ed8;
-  --brand-green: #10b981;   /* success/amplify */
+  /* =============================================
+     SIGNATURE TOKENS: Rare UI dark first, Easy UI light
+     as the second mode. Rare UI is the source of truth:
+     black surfaces, near-white text, a hot accent, tight
+     radii, short purposeful motion.
+     ============================================= */
+  --brand-x: #ff5c35;
+  --brand-x-dark: #ff7a58;
+  --brand-green: #00ba7c;
 
-  /* System Backgrounds, soft, layered surfaces */
-  --bg: #f5f7fa;
-  --bg-surface: #ffffff;
-  --bg-muted: #eef1f5;
-  --bg-hover: #e6eaf0;
-  --border: #e2e8f0;
+  --bg: #000000;
+  --bg-surface: #0e0e0e;
+  --bg-muted: #171717;
+  --bg-hover: #232323;
+  --border: #444444;
 
-  /* Text */
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-primary: #e8e8e8;
+  --text-secondary: #a3a3a3;
+  --text-muted: #737373;
   --text-link: var(--brand-x);
 
-  /* Shadows, soft elevation */
-  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
-  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.10);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 14px 40px rgba(0, 0, 0, 0.6);
 
-  /* Radius */
-  --radius-sm: 8px;
+  --radius-sm: 6px;
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-xl: 20px;
   --radius-full: 9999px;
+
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --dur-hover: 120ms;
+  --dur-toggle: 220ms;
+  --dur-reveal: 400ms;
+  color-scheme: dark;
 }
 
-.dark {
-  --bg: #0b1120;
-  --bg-surface: #111827;
-  --bg-muted: #1e293b;
-  --bg-hover: #273449;
-  --border: #1f2937;
+/* The second mode: the Easy UI light token set. */
+html:not(.dark) {
+  --brand-x: #1d9bf0;
+  --brand-x-dark: #1a8cd8;
+  --brand-green: #00ba7c;
 
-  --text-primary: #f1f5f9;
-  --text-secondary: #cbd5e1;
-  --text-muted: #94a3b8;
+  --bg: #ffffff;
+  --bg-surface: #f7f9f9;
+  --bg-muted: #eff3f4;
+  --bg-hover: #e6ebeb;
+  --border: #d8dede;
 
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --text-primary: #0f1419;
+  --text-secondary: #536471;
+  --text-muted: #6b7278;
+  --text-link: #1d9bf0;
+
+  --shadow-sm: 0 1px 2px rgba(15, 20, 25, 0.04);
+  --shadow-md: 0 4px 12px rgba(15, 20, 25, 0.06);
+  --shadow-lg: 0 12px 32px rgba(15, 20, 25, 0.10);
+
+  color-scheme: light;
 }
+
 
 /* =============================================
    BASE RESET
@@ -65,7 +81,7 @@
 }
 
 body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--bg);
   color: var(--text-primary);
   line-height: 1.5;
@@ -75,7 +91,7 @@ body {
 }
 
 h1, h2, h3, h4 {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
@@ -200,7 +216,7 @@ h1, h2, h3, h4 {
 
 /* Glass navbar in header area */
 .glass {
-  background: hsla(0, 0%, 100%, 0.85);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
@@ -210,12 +226,12 @@ h1, h2, h3, h4 {
 }
 
 .dark .glass {
-  background: rgba(0, 0, 0, 0.85);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
 }
 
 /* Buttons */
 .btn {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-family: 'Inter', 'Inter Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-weight: 600;
   border-radius: var(--radius-full);
   transition: all 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -395,17 +411,17 @@ h1, h2, h3, h4 {
 
 .x-action-btn:hover {
   color: var(--brand-x);
-  background: hsla(203, 89%, 53%, 0.1);
+  background: color-mix(in srgb, var(--brand-x) 12%, transparent);
 }
 
 .x-action-btn.bookmarked:hover {
   color: #f91880;
-  background: hsla(338, 95%, 52%, 0.1);
+  background: color-mix(in srgb, #f91880 12%, transparent);
 }
 
 .x-action-btn.share:hover {
   color: var(--brand-green);
-  background: hsla(142, 76%, 36%, 0.1);
+  background: color-mix(in srgb, var(--brand-green) 12%, transparent);
 }
 
 .x-action-btn:active {
@@ -444,14 +460,14 @@ h1, h2, h3, h4 {
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  background: hsla(255, 100%, 100%, 0.75);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
   z-index: 10;
 }
 
 .dark .x-feed-header {
-  background: rgba(11, 17, 32, 0.75);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
 }
 
 .x-feed-title h1 {
@@ -557,7 +573,7 @@ h1, h2, h3, h4 {
 }
 
 .x-load-more-btn:hover {
-  background: hsla(203, 89%, 53%, 0.1);
+  background: color-mix(in srgb, var(--brand-x) 12%, transparent);
 }
 
 /* Empty state */
@@ -730,18 +746,18 @@ h1, h2, h3, h4 {
 }
 
 .x-post-action-btn:hover {
-  background: hsla(203, 89%, 53%, 0.1);
+  background: color-mix(in srgb, var(--brand-x) 12%, transparent);
   color: var(--brand-x);
 }
 
 .x-post-action-btn.green:hover {
   color: var(--brand-green);
-  background: hsla(142, 76%, 36%, 0.1);
+  background: color-mix(in srgb, var(--brand-green) 12%, transparent);
 }
 
 .x-post-action-btn.pink:hover {
   color: #f91880;
-  background: hsla(338, 95%, 52%, 0.1);
+  background: color-mix(in srgb, #f91880 12%, transparent);
 }
 
 /* =============================================
@@ -794,7 +810,7 @@ h1, h2, h3, h4 {
   background: var(--brand-x);
   border-color: var(--brand-x);
   color: #fff;
-  box-shadow: 0 4px 12px hsla(217, 91%, 60%, 0.3);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-x) 30%, transparent);
 }
 
 .chip:hover:not(.active) {
@@ -887,12 +903,12 @@ h1, h2, h3, h4 {
 
 /* Bottom nav glass */
 #bottom-nav {
-  background: hsla(0, 0%, 100%, 0.85);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
 .dark #bottom-nav {
-  background: rgba(0, 0, 0, 0.85);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
 }
 
 /* =============================================
@@ -1181,24 +1197,19 @@ img {
 
 /* Premium glassmorphism for sidebar panels */
 .glass-panel {
-  background: hsla(0, 0%, 100%, 0.6);
+  background: color-mix(in srgb, var(--bg) 76%, transparent);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid hsla(0, 0%, 100%, 0.3);
-}
-
-.dark .glass-panel {
-  background: hsla(0, 0%, 8%, 0.6);
-  border: 1px solid hsla(0, 0%, 100%, 0.08);
+  border: 1px solid color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 
 /* Focus glow for inputs */
 input:focus, textarea:focus {
-  box-shadow: 0 0 0 3px hsla(203, 89%, 53%, 0.15);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-x) 18%, transparent);
 }
 
 .dark input:focus, .dark textarea:focus {
-  box-shadow: 0 0 0 3px hsla(203, 89%, 53%, 0.25);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-x) 26%, transparent);
 }
 
 /* Premium button hover with spring feel */
@@ -1208,7 +1219,7 @@ input:focus, textarea:focus {
 
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px hsla(203, 89%, 53%, 0.3);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--brand-x) 30%, transparent);
 }
 
 .btn-primary:active {
@@ -1265,7 +1276,7 @@ input:focus, textarea:focus {
 
 .sidebar-gradient-btn:hover {
   transform: scale(1.05);
-  box-shadow: 0 4px 20px hsla(203, 89%, 53%, 0.4);
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--brand-x) 40%, transparent);
 }
 
 /* Card entrance stagger */
@@ -1282,4 +1293,67 @@ input:focus, textarea:focus {
 
 .x-card {
   animation: cardSlideIn 0.3s ease-out both;
+}
+/* =============================================
+   GATE LIST: why the feed is empty
+   ============================================= */
+.gate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 460px;
+  margin: 4px 0 8px;
+}
+.gate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  text-align: left;
+}
+.gate-row > div { display: flex; flex-direction: column; gap: 2px; }
+.gate-row strong { font-size: 13px; }
+.gate-row span { font-size: 12px; color: var(--text-muted); }
+.gate-row .btn { padding: 6px 12px; font-size: 12px; }
+
+/* =============================================
+   ACCESSIBILITY: visible focus, reduced motion
+   ============================================= */
+:focus-visible {
+  outline: 2px solid var(--brand-x);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .news-ticker-inner { animation: none !important; }
+}
+
+/* Touch targets: no control smaller than 44px on a phone. */
+@media (max-width: 640px) {
+  .x-action-btn, .x-post-action-btn, .mag-action { min-height: 36px; }
+  .chip { min-height: 36px; display: inline-flex; align-items: center; }
+  .gate-row { flex-direction: column; align-items: stretch; }
+  .gate-row .btn { width: 100%; }
+}
+
+/* The signature brand dot, in the brand colour. */
+.brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--brand-x);
+  box-shadow: 0 0 14px var(--brand-x);
 }

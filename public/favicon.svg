@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Uplift">
+  <rect width="64" height="64" rx="14" fill="#000000"/>
+  <path d="M32 50 L14 32 h10 L32 16 l8 12 h10 Z" fill="#ff5c35"/>
+  <circle cx="32" cy="20" r="4" fill="#e8e8e8"/>
+</svg>

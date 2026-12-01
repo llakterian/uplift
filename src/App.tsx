@@ -125,8 +125,8 @@ export default function App() {
           <aside className="sidebar-desktop">
             {/* Uplift Logo */}
             <NavLink to="/" className="nav-item logo-item" style={{ marginTop: 4 }}>
-              <div className="w-8 h-8 rounded-full overflow-hidden" style={{ borderRadius: '4px' }}>
-                <img src="/logo.jpg" alt="Uplift" className="w-full h-full object-cover" />
+              <div className="w-8 h-8 rounded-md overflow-hidden flex items-center justify-center" style={{ background: 'var(--bg-muted)' }}>
+                <img src="/favicon.svg" alt="Uplift" className="w-6 h-6" />
               </div>
             </NavLink>
 
@@ -189,6 +189,7 @@ export default function App() {
                     onToggleBookmark={toggleBookmark}
                     lang={lang}
                     searchQuery={searchQuery}
+                    onSearchClear={() => setSearchQuery('')}
                   />
                 }
               />

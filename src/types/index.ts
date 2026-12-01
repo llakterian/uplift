@@ -65,5 +65,5 @@ export const DEFAULT_PREFS: UserPreferences = {
     positivityFilter: 70,
     selectedCategories: [],
     bookmarkedIds: [],
-    theme: 'system',
+    theme: 'dark',
 }
