@@ -1,6 +1,7 @@
 import type { Env, FeedItem } from '../types'
 import { sanitizeHtml, isValidSubreddit, isValidHttpUrl } from './security'
 import { fetchFreeSources } from './upliftSources'
+export { fetchFreeSources } from './upliftSources'
 import { categorizeFromTitle, decodeHTMLEntities, parseRSSItems, scorePositivity,
         stripBoilerplate } from './feedText'
 export { categorizeFromTitle, parseRSSItems, scorePositivity } from './feedText'

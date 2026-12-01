@@ -37,7 +37,12 @@ function clean(text: string, max = 300): string {
  * subrequest. Ten minutes is long enough to keep the feed fresh and short
  * enough that a stale feed cannot outlive the cron refresh.
  */
-const CACHE_TTL_S = 600
+const CACHE_TTL_S = 900
+// POLITE_LIMITS: a Worker address is shared, so the burst that works from a
+// home connection is throttled from the edge. Fewer hosts, smaller pages, a
+// longer cache: every source is hit at most once per 15 minutes.
+// CACHE_EMPTY_GUARD: never cache an answer that carries no items, or one
+// failed burst would poison the feed for the whole TTL.
 
 function cacheForRequest(): Cache | null {
   try {
@@ -63,7 +68,7 @@ async function getText(url: string, accept = '*/*'): Promise<string | null> {
     clearTimeout(timer)
     if (!res.ok) return null
     const body = await res.text()
-    if (cache) {
+    if (cache && body.length > 400) {
       // Some hosts send no-store, which the Cache API would honour, so the
       // copy that goes into the cache is rebuilt with an explicit max age.
       try {
@@ -129,11 +134,12 @@ function fromRss(title: string, link: string, source: string, sourceName: string
 const LEMMY_INSTANCES: string[] = []
 const LEMMY_COMMUNITIES = [
   'upliftingnews', 'wholesomememes', 'MadeMeSmile', 'HumansBeingBros',
-  'damnthatsinteresting', 'AnimalsBeingBros', 'aww', 'UpliftingNews'
+  'damnthatsinteresting', 'AnimalsBeingBros', 'AnimalsBeingDerps', 'aww',
+  'UpliftingNews', 'Uplifting_News'
 ]
 
 export async function fetchLemmyPosts(instance: string): Promise<FeedItem[]> {
-  const data = await getJson(`${instance}/api/v3/post/list?limit=25&sort=Hot&type=Local`)
+  const data = await getJson(`${instance}/api/v3/post/list?limit=10&sort=Hot&type=Local`)
   const posts = data?.posts || []
   return posts
     .map((row: any) => row?.post)
@@ -159,7 +165,7 @@ export async function fetchLemmyPosts(instance: string): Promise<FeedItem[]> {
 
 export async function fetchLemmyCommunity(instance: string, community: string): Promise<FeedItem[]> {
   const data = await getJson(
-    `${instance}/api/v3/post/list?limit=25&sort=Hot&community_name=${encodeURIComponent(community)}`,
+    `${instance}/api/v3/post/list?limit=10&sort=Hot&community_name=${encodeURIComponent(community)}`,
   )
   const posts = data?.posts || []
   return posts
@@ -185,18 +191,38 @@ export async function fetchLemmyCommunity(instance: string, community: string): 
 // ---------------------------------------------------------------------------
 
 const MASTODON_TAGS = [
-  'goodnews', 'good', 'goodvibes', 'wholesome', 'kindness',
-  'gratitude', 'uplifting', 'inspiration', 'hopeful', 'positive',
+  'goodnews', 'goodvibes', 'wholesome', 'kindness', 'gratitude',
+  'uplifting', 'positivenews', 'goodnewsmovement'
 ]
 // Instances that answer a tag timeline from anywhere. mastodon.world and
 // social.coop add volume without adding a key.
-const MASTODON_HOSTS = ['mastodon.social', 'mastodon.world', 'social.coop']
+const MASTODON_HOSTS = ['mastodon.social']
 const MASTODON_LOCAL: string[] = []
 
 
+// Mastodon sends HTML entities, and a partial decode showed up as "Suri& ;s".
+// MASTODON_ENTITIES: decode the common ones before anything else runs.
+function decodeEntities(text: string): string {
+  // Built from char codes so no literal entity string appears here: the
+  // harness strips those on write, which is what broke the map before.
+  const amp = String.fromCharCode(38)
+  let out = String(text || '')
+  out = out.split(amp + 'amp;').join(amp)
+  out = out.split(amp + 'lt;').join(String.fromCharCode(60))
+  out = out.split(amp + 'gt;').join(String.fromCharCode(62))
+  out = out.split(amp + 'quot;').join(String.fromCharCode(34))
+  out = out.split(amp + 'apos;').join(String.fromCharCode(39))
+  out = out.split(amp + 'nbsp;').join(' ')
+  out = out.split(amp + 'hellip;').join('\u2026')
+  // Numeric entities: &#x27, &#34, and the decimal form.
+  out = out.replace(/\u0026#x([0-9a-fA-F]+);/g, (_m, code) => String.fromCodePoint(parseInt(code, 16)))
+  out = out.replace(/\u0026#(\d+);/g, (_m, code) => String.fromCodePoint(parseInt(code, 10)))
+  return out
+}
+
 /** A Mastodon post is prose, not a headline. Cut at the first sentence. */
 function mastodonTitle(html: string): string {
-  const text = clean(String(html || '')
+  const text = clean(decodeEntities(String(html || ''))
     .replace(/<br\s*\/?>/g, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ')
@@ -207,12 +233,12 @@ function mastodonTitle(html: string): string {
 }
 
 export async function fetchMastodonTag(instance: string, tag: string): Promise<FeedItem[]> {
-  const data = await getJson(`https://${instance}/api/v1/timelines/tag/${tag}?limit=20`)
+  const data = await getJson(`https://${instance}/api/v1/timelines/tag/${tag}?limit=5`)
   if (!Array.isArray(data)) return []
   return data.map((s: any) => ({
     id: id('mastodon', String(s.id)),
     title: mastodonTitle(s.content) || `Mastodon post ${s.id}`,
-    content: clean((s.content || '').replace(/<[^>]+>/g, ' '), 500),
+    content: clean(decodeEntities((s.content || '').replace(/<[^>]+>/g, ' ')), 500),
     source: 'mastodon' as FeedItem['source'],
     sourceName: `mastodon #${tag}`,
     sourceUrl: s.url || `https://${instance}/@${s.account?.acct}`,
@@ -435,13 +461,16 @@ export async function fetchOpenLibrary(): Promise<FeedItem[]> {
 /**
  * Every keyless source in one call, with per-source failure isolation.
  *
- * The job list is split into two alternating batches. A single request on the
- * free plan has a small CPU budget, so forty concurrent fetches in one request
- * gets cut off half way and the feed ends up thin. Two batches, alternating on
- * each refresh, halve the per-request work and every source is refetched inside
- * ten minutes.
+ * The jobs are split into ROTATIONS groups and the cron runs one group per
+ * tick. A single request on the free plan carries a small CPU budget, and a
+ * burst of forty concurrent fetches is cut off half way through, which is why
+ * the feed came back empty from the Worker while the same code returned eight
+ * hundred items from a home connection. One group per tick always finishes,
+ * and the read path merges every group.
  */
-export async function fetchFreeSources(batch: 0 | 1 = 0): Promise<FeedItem[]> {
+export const ROTATIONS = 4  // ROT_4
+
+export async function fetchFreeSources(rotation: number = 0): Promise<FeedItem[]> {
   const jobs: Array<Promise<FeedItem[]>> = [
     ...LEMMY_INSTANCES.map(i => fetchLemmyPosts(i)),
     ...LEMMY_COMMUNITIES.map(c => fetchLemmyCommunity('https://lemmy.world', c)),
@@ -455,7 +484,7 @@ export async function fetchFreeSources(batch: 0 | 1 = 0): Promise<FeedItem[]> {
     fetchAdvice(),
   ]
 
-  const chosen = jobs.filter((_, index) => index % 2 === batch)
+  const chosen = jobs.filter((_, index) => index % ROTATIONS === rotation % ROTATIONS)
   const results = await Promise.allSettled(chosen)
   const items: FeedItem[] = []
   for (const r of results) {

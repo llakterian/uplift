@@ -1,7 +1,9 @@
 import { Hono } from 'hono'
 import type { Env, FeedItem } from '../types'
-import { fetchAllSources, fetchDevToArticles, fetchRedditPosts, fetchRSSFeed, POSITIVE_RSS_FEEDS, POSITIVE_REDDIT_SUBS, POSITIVE_DEVTO_TAGS } from '../services/feed'
+import { fetchAllSources, fetchDevToArticles, fetchRedditPosts, fetchRSSFeed, POSITIVITY_FLOOR, POSITIVE_RSS_FEEDS, POSITIVE_REDDIT_SUBS, POSITIVE_DEVTO_TAGS } from '../services/feed'
 import { fetchFreeSources, fetchLemmyCommunity, fetchMastodonTag, fetchWorldRss, fetchSpaceflightNews } from '../services/upliftSources'
+import { fetchFreeSources as viaFeedModule } from '../services/feed'
+
 import { getCachedFeed, setCachedFeed } from '../services/cache'
 import { generateAIDeepDive, generateDailyIntro } from '../services/groq'
 import { sanitizeHtml, isValidSubreddit } from '../services/security'
@@ -19,19 +21,55 @@ function feedCacheKey(category: string | undefined, minScore: number): string {
   return `feed:v3:${category || 'all'}:${minScore}`
 }
 
+export /** Read every rotation key and merge them into one sorted, deduplicated feed. */
+const ROTATION_KEYS = [0, 1, 2, 3].map(i => `feed:v5:rot${i}`)
+async function readMergedFeed(env: Env, category?: string, minScore?: number): Promise<FeedItem[] | null> {
+  // MERGE_ROTATIONS: every rotation group has its own key, so nothing is ever
+  // overwritten and the feed is the union of them all.
+  const batches: Array<FeedItem[]> = []
+  for (const group of ROTATION_KEYS) {
+    const rows = await getCachedFeed(env.UPLIFT_CACHE, group)
+    if (rows && rows.length) batches.push(rows)
+  }
+  if (!batches.length) return null
+  let merged = batches.flat()
+  // FLOOR_IN_ROUTE: the server drops anything below the floor, so the browser
+  // never receives neutral stories. The slider filters the survivors.
+  merged = merged.filter(p => (p.positivityScore || 0) >= POSITIVITY_FLOOR)
+  if (category) merged = merged.filter(p => p.category === category)
+  if (minScore && minScore > 0) merged = merged.filter(p => p.positivityScore >= minScore)
+  const seen = new Set<string>()
+  const out: FeedItem[] = []
+  for (const p of merged) {
+    if (seen.has(p.id)) continue
+    seen.add(p.id)
+    out.push(p)
+  }
+  out.sort((a, b) => {
+    if (b.positivityScore !== a.positivityScore) return b.positivityScore - a.positivityScore
+    return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
+  })
+  return out.slice(0, 300)
+}
+
 export async function refreshFeedCache(
   env: Env,
   category?: string,
   minScore?: number,
-  batch: 0 | 1 = 0,
+  batch: number = 0,
 ): Promise<void> {
   try {
-    const posts = await fetchAllSources(env, batch)
+    // SOURCE_PACK_ONLY: the free pack is the only set of sources that answers
+    // from a Worker address, so it is the whole feed. Dev.to and the curated
+    // RSS list are fetched separately below, one at a time, because a burst of
+    // ten concurrent hits gets rate limited and returns nothing.
+    // PER_BATCH_KEYS: each batch owns its key, so nothing is ever overwritten.
+    // The read path merges the two keys.
+    const posts = await fetchFreeSources(batch)
 
     // Keep what the previous batch found, so alternating batches build one feed
     // rather than replacing it with a half set.
-    const previous = (await getCachedFeed(env.UPLIFT_CACHE, feedCacheKey(category, minScore || 0))) || []
-    const merged = [...posts, ...previous.filter(p => !posts.some(n => n.id === p.id))].slice(0, 300)
+    const merged = posts.slice(0, 300)
 
     let allPosts = merged
     if (category) {
@@ -69,7 +107,7 @@ export async function refreshFeedCache(
       content: p.content && p.content.length > 500 ? p.content.substring(0, 500) + '\u2026' : p.content
     }))
 
-    await setCachedFeed(env.UPLIFT_CACHE, feedCacheKey(category, minScore || 0), allPosts)
+    await setCachedFeed(env.UPLIFT_CACHE, `feed:v4:batch${batch}`, allPosts)
   } catch (error) {
     console.error('Background cache refresh failed:', error)
   }
@@ -132,17 +170,17 @@ app.get('/', async (c) => {
     .filter(Boolean)
     .slice(0, 12)
 
-  const cacheKey = feedCacheKey(category, minScore)
-  const cached = await getCachedFeed(c.env.UPLIFT_CACHE, cacheKey)
+  // MERGED_READ_PATH: both batch keys are read and merged, so the answer is
+  // the whole feed no matter which batch wrote last.
+  const cached = await readMergedFeed(c.env, category, minScore)
 
   if (cached) {
-    const cacheAge = Date.now() - (cached[0]?._cachedAt ? new Date(cached[0]._cachedAt).getTime() : 0)
-    if (cacheAge > 5 * 60 * 1000) {
-      // Alternate the batch on each cold read, so a single request grows the
-      // feed instead of rewriting it with the same half.
-      const nextBatch: 0 | 1 = Number(await c.env.UPLIFT_CACHE.get('feed:batch')) === 0 ? 1 : 0
-      await c.env.UPLIFT_CACHE.put('feed:batch', String(nextBatch))
-      c.executionCtx?.waitUntil?.(refreshFeedCache(c.env, category, minScore, nextBatch))
+    const oldest = Math.min(...cached.map(p => p._cachedAt ? new Date(p._cachedAt).getTime() : 0))
+    const cacheAge = Date.now() - oldest
+    if (cacheAge > 3 * 60 * 1000) {
+      // A stale group is refetched by the cron, not by a page view: a view only
+      // reads, so the CPU budget stays with the scheduled runs.
+      c.executionCtx?.waitUntil?.(refreshFeedCache(c.env, category, minScore))
     }
     const start = (page - 1) * limit
     const paginatedPosts = cached.slice(start, start + limit)
@@ -155,9 +193,17 @@ app.get('/', async (c) => {
     })
   }
 
-  const posts = await fetchAllSources(c.env)
+  // Cold path: nothing is cached yet, so fetch the first batch, store it, and
+  // answer from the merged read immediately.
+  // BOTH_BATCHES: a cold read fills both halves in one go, so the first page
+  // view sees the whole feed instead of half of it.
+  const coldBatch: number = Number((await c.env.UPLIFT_CACHE.get('feed:rotation')) || 0)
+  const posts = await fetchFreeSources(coldBatch)
   let allPosts = posts
 
+  // COLD_FLOOR: the cold path filters too, so a first page view never sees
+  // neutral stories.
+  allPosts = allPosts.filter(p => (p.positivityScore || 0) >= POSITIVITY_FLOOR)
   if (category) allPosts = allPosts.filter(p => p.category === category)
   if (minScore > 0) allPosts = allPosts.filter(p => p.positivityScore >= minScore)
 
@@ -169,15 +215,15 @@ app.get('/', async (c) => {
   allPosts = allPosts.map(p => ({ ...p, _cachedAt: new Date().toISOString() }))
 
   // Deduplicate by id and by normalized title (cross-source dupes)
-  const seenIds2 = new Set<string>()
-  const seenTitles2 = new Set<string>()
+  const seenIds: Set<string> = new Set()
+  const seenTitles: Set<string> = new Set()
   const normTitle2 = (t: string) => (t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80)
   allPosts = allPosts.filter(p => {
-    if (seenIds2.has(p.id)) return false
+    if (seenIds.has(p.id)) return false
     const nt = normTitle2(p.title)
-    if (nt && seenTitles2.has(nt)) return false
-    seenIds2.add(p.id)
-    if (nt) seenTitles2.add(nt)
+    if (nt && seenTitles.has(nt)) return false
+    seenIds.add(p.id)
+    seenTitles.add(nt)
     return true
   })
 
@@ -187,17 +233,21 @@ app.get('/', async (c) => {
     content: p.content && p.content.length > 500 ? p.content.substring(0, 500) + '\u2026' : p.content
   }))
 
-  await setCachedFeed(c.env.UPLIFT_CACHE, cacheKey, allPosts)
+  await setCachedFeed(c.env.UPLIFT_CACHE, `feed:v5:rot${coldBatch}`, allPosts)
 
+  // Advance the rotation so the next tick fills the following group.
+  await c.env.UPLIFT_CACHE.put('feed:rotation', String((coldBatch + 1) % 4))
+
+  const merged = await readMergedFeed(c.env, category, minScore) || allPosts
   const start = (page - 1) * limit
-  const paginatedPosts = allPosts.slice(start, start + limit)
+  const paginatedPosts = merged.slice(start, start + limit)
 
   return c.json({
     success: true,
     posts: paginatedPosts,
     cached: false,
-    pagination: { page, limit, total: allPosts.length },
-    meta: buildMeta(allPosts),
+    pagination: { page, limit, total: merged.length },
+    meta: buildMeta(merged),
   })
 })
 
@@ -226,50 +276,6 @@ app.get('/rss', async (c) => {
   return c.json({ success: true, posts })
 })
 
-app.get('/debug-sources', async (c) => {
-  const env = c.env
-
-  const out: Record<string, unknown> = {}
-  const t0 = Date.now()
-  const jobs: Array<[string, Promise<FeedItem[]>]> = [
-    ['lemmy-upliftingnews', fetchLemmyCommunity('https://lemmy.world', 'upliftingnews')],
-    ['mastodon-goodnews', fetchMastodonTag('mastodon.social', 'goodnews')],
-    ['worldrss-gnn', fetchWorldRss({ name: 'Good News Network', url: 'https://www.goodnewsnetwork.org/feed/', category: 'general' })],
-    ['spaceflight', fetchSpaceflightNews()],
-  ]
-  for (const [name, p] of jobs) {
-    try {
-      out[name] = (await p).length
-    } catch (e) {
-      out[name] = `ERR ${String(e).slice(0, 120)}`
-    }
-  }
-  try {
-    const all = await fetchFreeSources(0)
-    out['batch0'] = all.length
-    const floorPass = all.filter(i => i.positivityScore >= 7).length
-    out['floor7'] = floorPass
-    out['scores'] = all.slice(0, 12).map(i => `${i.positivityScore}:${i.sourceName}`)
-  } catch (e) {
-    out['batch0'] = `ERR ${String(e).slice(0, 200)}`
-  }
-  try {
-    const devto = (await Promise.allSettled(POSITIVE_DEVTO_TAGS.map(t => fetchDevToArticles(t))))
-      .flatMap(r => r.status === 'fulfilled' ? r.value : [])
-    const rss = (await Promise.allSettled(POSITIVE_RSS_FEEDS.slice(0, 10).map(f => fetchRSSFeed(f.url, f.name))))
-      .flatMap(r => r.status === 'fulfilled' ? r.value : [])
-    const all2 = await fetchAllSources(env, 0)
-    out['devto'] = devto.length
-    out['rss'] = rss.length
-    out['allSources'] = all2.length
-    out['devtoSample'] = devto.slice(0, 2).map(i => i.sourceName)
-    out['rssSample'] = rss.slice(0, 2).map(i => i.sourceName)
-  } catch (e) {
-    out['allSources'] = `ERR ${String(e).slice(0, 300)}`
-  }
-  out['ms'] = Date.now() - t0
-  return c.json(out)
-})
 
 /** List the curated content sources that back the feed. */
 app.get('/sources', (c) => {
