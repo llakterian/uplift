@@ -147,7 +147,22 @@ Defined in `server/src/services/feed.ts`:
 - Account sign-in with server-synced bookmarks and streak tracking
 - Share with Open Graph preview cards
 
-### Security
+### Source health
+
+Feeds die quietly, so the feed list is verified, not trusted.
+
+- Every entry in `POSITIVE_RSS_FEEDS` was checked on 2026-12-01 and returns
+  items. Feeds that 404, 403, or answer with an empty list are removed.
+- Dev.to tags are checked through `/api/articles?tag=...`.
+- Reddit's JSON API returns 403 from datacenter addresses, including
+  Cloudflare Workers. The calls stay in place and the feed health line reports
+  the source as 0 stories rather than pretending it loaded.
+- Re-run the check any time with `python3 tools/check_feeds.py`. It prints one
+  line per source with the status, the item count, and a DEAD flag, and exits
+  non-zero if anything is dead. Add it to CI to catch a dead feed before it
+  empties the app.
+
+## Security
 
 - PBKDF2-SHA256 password hashing with per-user salts and transparent
   legacy-hash upgrade

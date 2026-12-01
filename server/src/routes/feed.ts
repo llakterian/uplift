@@ -73,7 +73,12 @@ async function refreshFeedCache(env: Env, category?: string, minScore?: number):
  * right panel can name which ones loaded and which are quiet.
  */
 function buildMeta(posts: Array<{ source?: string; positivityScore?: number; category?: string; _cachedAt?: string }>) {
+  // Start every known source at zero so a silent source is visible as
+  // "0 stories" rather than missing from the health line.
   const bySource: Record<string, number> = {}
+  for (const key of Object.values(KNOWN_SOURCE_LABELS)) {
+    bySource[key] = 0
+  }
   for (const p of posts) {
     const key = String(p.source || 'unknown')
     bySource[key] = (bySource[key] || 0) + 1

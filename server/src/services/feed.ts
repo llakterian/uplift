@@ -42,11 +42,6 @@ function scorePositivity(title: string, content: string): number {
 }
 
 // Positive subreddits
-export const POSITIVE_REDDIT_SUBS = [
-  'UpliftingNews', 'GoodNews', 'MadeMeSmile', 'HumansBeingBros', 'aww',
-  'Eyebleach', 'ArtPorn', 'Museum', 'ExposurePorn', 'ITAP', 'perfectloops', 'DesignPorn'
-]
-
 // Dev.to tags
 export const POSITIVE_DEVTO_TAGS = [
   'productivity', 'career', 'motivation', 'opensource', 'javascript', 'python', 'webdev'
@@ -64,6 +59,16 @@ export const POSITIVE_RSS_FEEDS = [
   { name: 'Tiny Buddha', url: 'https://tinybuddha.com/feed/', category: 'inspiration' },
   { name: 'Upbeat News', url: 'https://upbeatnews.com/feed/', category: 'general' },
   { name: 'Capital FM Kenya', url: 'https://www.capitalfm.co.ke/feed/', category: 'community' },
+  { name: 'Standard Media Kenya', url: 'https://www.standardmedia.co.ke/rss/headlines.php', category: 'community' },
+  { name: 'The Better India', url: 'https://thebetterindia.com/feed/', category: 'community' },
+  { name: 'Karma411', url: 'https://karma411.com/feed/', category: 'inspiration' },
+]
+
+// Reddit's JSON API answers 403 from most datacenter addresses, including
+// Cloudflare Workers. The calls stay so the source can come back on its own,
+// but the health line reports it as quiet rather than pretending it loaded.
+export const POSITIVE_REDDIT_SUBS = [
+  'UpliftingNews', 'GoodNews', 'MadeMeSmile', 'HumansBeingBros', 'aww',
 ]
 
 const HACKER_NEWS_URL = 'https://hacker-news.firebaseio.com/v0/'
