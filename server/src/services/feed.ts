@@ -535,10 +535,8 @@ export async function fetchAllSources(env: Env): Promise<FeedItem[]> {
     // Free feeds and communities that still work.
     ...POSITIVE_DEVTO_TAGS.map(tag => fetchDevToArticles(tag)),
     ...POSITIVE_RSS_FEEDS.slice(0, 10).map(feed => fetchRSSFeed(feed.url, feed.name)),
-    // Kept on for the day they come back: Reddit answers 403 from Workers, and
-    // X needs a bearer token that is not present on the free tier.
-    ...POSITIVE_REDDIT_SUBS.map(sub => fetchRedditPosts(sub)),
-    ...X_POSITIVE_ACCOUNTS.slice(0, 2).map(account => fetchXTwitterPosts(account, env.X_BEARER_TOKEN))
+    // Reddit answers 403 from Worker addresses and X needs a bearer key, so
+    // neither runs on the free tier. The free pack above covers the ground.
   ])
 
   const allPosts: FeedItem[] = []

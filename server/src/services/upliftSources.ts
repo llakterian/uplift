@@ -28,8 +28,32 @@ function clean(text: string, max = 300): string {
   return sanitizeHtml(String(text || '').replace(/\s+/g, ' ').trim(), max)
 }
 
+/**
+ * A request passes through the Workers Cache API first.
+ *
+ * Two reasons. It keeps the feed answering in a few milliseconds instead of
+ * waiting on forty upstream hosts, and it keeps the subrequest count per
+ * request far under the platform limit, because a cache hit is not a
+ * subrequest. Ten minutes is long enough to keep the feed fresh and short
+ * enough that a stale feed cannot outlive the cron refresh.
+ */
+const CACHE_TTL_S = 600
+
+function cacheForRequest(): Cache | null {
+  try {
+    if (typeof caches === 'undefined') return null
+    return (caches as any).default ?? caches ?? null
+  } catch {
+    return null
+  }
+}
+
 async function getText(url: string, accept = '*/*'): Promise<string | null> {
   try {
+    const cache = cacheForRequest()
+    const hit = cache ? await cache.match(url) : undefined
+    if (hit) return await hit.text()
+
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
     const res = await fetch(url, {
@@ -38,7 +62,23 @@ async function getText(url: string, accept = '*/*'): Promise<string | null> {
     })
     clearTimeout(timer)
     if (!res.ok) return null
-    return await res.text()
+    const body = await res.text()
+    if (cache) {
+      // Some hosts send no-store, which the Cache API would honour, so the
+      // copy that goes into the cache is rebuilt with an explicit max age.
+      try {
+        const cached = new Response(body, {
+          headers: {
+            'Content-Type': res.headers.get('Content-Type') || 'application/octet-stream',
+            'Cache-Control': `public, max-age=${CACHE_TTL_S}`,
+          },
+        })
+        await cache.put(url, cached)
+      } catch {
+        // A cache write failure must never lose a response we already have.
+      }
+    }
+    return body
   } catch {
     return null
   }
