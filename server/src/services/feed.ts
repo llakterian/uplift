@@ -527,11 +527,11 @@ export async function fetchXTwitterPosts(username: string, bearerToken?: string)
  */
 export const POSITIVITY_FLOOR = 7
 
-export async function fetchAllSources(env: Env): Promise<FeedItem[]> {
+export async function fetchAllSources(env: Env, batch: 0 | 1 = 0): Promise<FeedItem[]> {
   const results = await Promise.allSettled([
     // Free, keyless pack: Google News, Lemmy, Mastodon, worldwide RSS, science
     // and fun APIs. These are the sources that answer from a Worker address.
-    fetchFreeSources(),
+    fetchFreeSources(batch),
     // Free feeds and communities that still work.
     ...POSITIVE_DEVTO_TAGS.map(tag => fetchDevToArticles(tag)),
     ...POSITIVE_RSS_FEEDS.slice(0, 10).map(feed => fetchRSSFeed(feed.url, feed.name)),

@@ -372,8 +372,16 @@ export async function fetchOpenLibrary(): Promise<FeedItem[]> {
   }))
 }
 
-/** Every keyless source in one call, with per-source failure isolation. */
-export async function fetchFreeSources(): Promise<FeedItem[]> {
+/**
+ * Every keyless source in one call, with per-source failure isolation.
+ *
+ * The job list is split into two alternating batches. A single request on the
+ * free plan has a small CPU budget, so forty concurrent fetches in one request
+ * gets cut off half way and the feed ends up thin. Two batches, alternating on
+ * each refresh, halve the per-request work and every source is refetched inside
+ * ten minutes.
+ */
+export async function fetchFreeSources(batch: 0 | 1 = 0): Promise<FeedItem[]> {
   const jobs: Array<Promise<FeedItem[]>> = [
     ...GOOGLE_NEWS_QUERIES.map(fetchGoogleNews),
     ...LEMMY_INSTANCES.map(i => fetchLemmyPosts(i)),
@@ -387,7 +395,8 @@ export async function fetchFreeSources(): Promise<FeedItem[]> {
     fetchOpenLibrary(),
   ]
 
-  const results = await Promise.allSettled(jobs)
+  const chosen = jobs.filter((_, index) => index % 2 === batch)
+  const results = await Promise.allSettled(chosen)
   const items: FeedItem[] = []
   for (const r of results) {
     if (r.status === 'fulfilled') items.push(...r.value)

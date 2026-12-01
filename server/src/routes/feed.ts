@@ -18,11 +18,21 @@ function feedCacheKey(category: string | undefined, minScore: number): string {
   return `feed:v3:${category || 'all'}:${minScore}`
 }
 
-async function refreshFeedCache(env: Env, category?: string, minScore?: number): Promise<void> {
+export async function refreshFeedCache(
+  env: Env,
+  category?: string,
+  minScore?: number,
+  batch: 0 | 1 = 0,
+): Promise<void> {
   try {
-    const posts = await fetchAllSources(env)
+    const posts = await fetchAllSources(env, batch)
 
-    let allPosts = posts
+    // Keep what the previous batch found, so alternating batches build one feed
+    // rather than replacing it with a half set.
+    const previous = (await getCachedFeed(env.UPLIFT_CACHE, feedCacheKey(category, minScore || 0))) || []
+    const merged = [...posts, ...previous.filter(p => !posts.some(n => n.id === p.id))].slice(0, 300)
+
+    let allPosts = merged
     if (category) {
       allPosts = allPosts.filter(p => p.category === category)
     }
@@ -127,7 +137,11 @@ app.get('/', async (c) => {
   if (cached) {
     const cacheAge = Date.now() - (cached[0]?._cachedAt ? new Date(cached[0]._cachedAt).getTime() : 0)
     if (cacheAge > 5 * 60 * 1000) {
-      c.executionCtx?.waitUntil?.(refreshFeedCache(c.env, category, minScore))
+      // Alternate the batch on each cold read, so a single request grows the
+      // feed instead of rewriting it with the same half.
+      const nextBatch: 0 | 1 = Number(await c.env.UPLIFT_CACHE.get('feed:batch')) === 0 ? 1 : 0
+      await c.env.UPLIFT_CACHE.put('feed:batch', String(nextBatch))
+      c.executionCtx?.waitUntil?.(refreshFeedCache(c.env, category, minScore, nextBatch))
     }
     const start = (page - 1) * limit
     const paginatedPosts = cached.slice(start, start + limit)
