@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { Env, FeedItem } from '../types'
-import { fetchAllSources, fetchRedditPosts, fetchRSSFeed, POSITIVE_RSS_FEEDS, POSITIVE_REDDIT_SUBS, POSITIVE_DEVTO_TAGS } from '../services/feed'
+import { fetchAllSources, fetchDevToArticles, fetchRedditPosts, fetchRSSFeed, POSITIVE_RSS_FEEDS, POSITIVE_REDDIT_SUBS, POSITIVE_DEVTO_TAGS } from '../services/feed'
+import { fetchFreeSources, fetchLemmyCommunity, fetchMastodonTag, fetchWorldRss, fetchSpaceflightNews } from '../services/upliftSources'
 import { getCachedFeed, setCachedFeed } from '../services/cache'
 import { generateAIDeepDive, generateDailyIntro } from '../services/groq'
 import { sanitizeHtml, isValidSubreddit } from '../services/security'
@@ -223,6 +224,51 @@ app.get('/rss', async (c) => {
 
   const posts = await fetchRSSFeed(feed.url, feed.name)
   return c.json({ success: true, posts })
+})
+
+app.get('/debug-sources', async (c) => {
+  const env = c.env
+
+  const out: Record<string, unknown> = {}
+  const t0 = Date.now()
+  const jobs: Array<[string, Promise<FeedItem[]>]> = [
+    ['lemmy-upliftingnews', fetchLemmyCommunity('https://lemmy.world', 'upliftingnews')],
+    ['mastodon-goodnews', fetchMastodonTag('mastodon.social', 'goodnews')],
+    ['worldrss-gnn', fetchWorldRss({ name: 'Good News Network', url: 'https://www.goodnewsnetwork.org/feed/', category: 'general' })],
+    ['spaceflight', fetchSpaceflightNews()],
+  ]
+  for (const [name, p] of jobs) {
+    try {
+      out[name] = (await p).length
+    } catch (e) {
+      out[name] = `ERR ${String(e).slice(0, 120)}`
+    }
+  }
+  try {
+    const all = await fetchFreeSources(0)
+    out['batch0'] = all.length
+    const floorPass = all.filter(i => i.positivityScore >= 7).length
+    out['floor7'] = floorPass
+    out['scores'] = all.slice(0, 12).map(i => `${i.positivityScore}:${i.sourceName}`)
+  } catch (e) {
+    out['batch0'] = `ERR ${String(e).slice(0, 200)}`
+  }
+  try {
+    const devto = (await Promise.allSettled(POSITIVE_DEVTO_TAGS.map(t => fetchDevToArticles(t))))
+      .flatMap(r => r.status === 'fulfilled' ? r.value : [])
+    const rss = (await Promise.allSettled(POSITIVE_RSS_FEEDS.slice(0, 10).map(f => fetchRSSFeed(f.url, f.name))))
+      .flatMap(r => r.status === 'fulfilled' ? r.value : [])
+    const all2 = await fetchAllSources(env, 0)
+    out['devto'] = devto.length
+    out['rss'] = rss.length
+    out['allSources'] = all2.length
+    out['devtoSample'] = devto.slice(0, 2).map(i => i.sourceName)
+    out['rssSample'] = rss.slice(0, 2).map(i => i.sourceName)
+  } catch (e) {
+    out['allSources'] = `ERR ${String(e).slice(0, 300)}`
+  }
+  out['ms'] = Date.now() - t0
+  return c.json(out)
 })
 
 /** List the curated content sources that back the feed. */

@@ -10,7 +10,7 @@
  */
 
 import type { FeedItem } from '../types'
-import { categorizeFromTitle, parseRSSItems, scorePositivity } from './feed'
+import { categorizeFromTitle, parseRSSItems, scorePositivity } from './feedText'
 import { sanitizeHtml } from './security'
 
 const BROWSER_UA = 'Mozilla/5.0 (compatible; Uplift/1.0; +https://uplift.us.ci)'
