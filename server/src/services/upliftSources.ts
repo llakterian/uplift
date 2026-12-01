@@ -113,61 +113,24 @@ function fromRss(title: string, link: string, source: string, sourceName: string
 }
 
 // ---------------------------------------------------------------------------
-// Google News RSS: the backbone. 100 items per query, no key, worldwide.
+// News aggregator
+//
+// Google News RSS answers 503 from Cloudflare Worker addresses, so it cannot be
+// the backbone. The load is carried by the community feeds below, which do
+// answer from a Worker, plus a smaller set of dedicated good news feeds.
 // ---------------------------------------------------------------------------
-
-const GOOGLE_NEWS_QUERIES: Array<{ q: string; category: string; locale: string }> = [
-  { q: 'good news', category: 'general', locale: 'en-US' },
-  { q: 'uplifting news', category: 'general', locale: 'en-US' },
-  { q: 'good news when:7d', category: 'general', locale: 'en-US' },
-  { q: 'heartwarming rescue', category: 'community', locale: 'en-US' },
-  { q: 'volunteers community project', category: 'community', locale: 'en-US' },
-  { q: 'medical breakthrough', category: 'science', locale: 'en-US' },
-  { q: 'wildlife conservation success', category: 'animals', locale: 'en-US' },
-  { q: 'kindness strangers', category: 'community', locale: 'en-US' },
-  { q: 'record donation charity', category: 'community', locale: 'en-US' },
-  { q: 'renewable energy milestone', category: 'science', locale: 'en-US' },
-  { q: 'good news Kenya', category: 'community', locale: 'en-KE' },
-  { q: 'positive news Nigeria', category: 'community', locale: 'en-NG' },
-  { q: 'good news India', category: 'community', locale: 'en-IN' },
-  { q: 'uplifting news UK', category: 'general', locale: 'en-GB' },
-  { q: 'good news South Africa', category: 'community', locale: 'en-ZA' },
-  { q: 'good news Philippines', category: 'community', locale: 'en-PH' },
-  { q: 'good news Brazil', category: 'community', locale: 'pt-BR' },
-  { q: 'good news Indonesia', category: 'community', locale: 'en-ID' },
-  { q: 'animal rescue happy ending', category: 'animals', locale: 'en-US' },
-  { q: 'children surprise community', category: 'community', locale: 'en-US' },
-  { q: 'scientists achieve first', category: 'science', locale: 'en-US' },
-  { q: 'forest restored millions trees', category: 'science', locale: 'en-US' },
-  { q: 'hospital staff honoured kindness', category: 'community', locale: 'en-US' },
-]
-
-export async function fetchGoogleNews(query: typeof GOOGLE_NEWS_QUERIES[number]): Promise<FeedItem[]> {
-  const [lang, region] = query.locale.split('-')
-  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query.q)}` +
-    `&hl=${lang}-${region}&gl=${region}&ceid=${region}:${lang}`
-  const xml = await getText(url, 'application/rss+xml')
-  if (!xml) return []
-  const items = parseRSSItems(xml)
-  return items.map((item: any) =>
-    fromRss(
-      item.title || 'Untitled',
-      item.link || item.guid || '#',
-      'googlenews',
-      'Google News',
-      item.description || item.content || '',
-      item.pubDate ? new Date(item.pubDate).toISOString() : new Date().toISOString(),
-      query.category,
-    ),
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Lemmy: the Reddit replacement. No key, lists communities and hot posts.
 // ---------------------------------------------------------------------------
 
-const LEMMY_INSTANCES = ['https://lemmy.world', 'https://lemmy.ml']
-const LEMMY_COMMUNITIES = ['upliftingnews', 'wholesomememes', 'MadeMeSmile', 'damnthatsinteresting']
+// Local timelines are casual posts, not stories, so only curated
+// communities are read.
+const LEMMY_INSTANCES: string[] = []
+const LEMMY_COMMUNITIES = [
+  'upliftingnews', 'wholesomememes', 'MadeMeSmile', 'HumansBeingBros',
+  'damnthatsinteresting', 'AnimalsBeingBros', 'aww', 'UpliftingNews'
+]
 
 export async function fetchLemmyPosts(instance: string): Promise<FeedItem[]> {
   const data = await getJson(`${instance}/api/v3/post/list?limit=25&sort=Hot&type=Local`)
@@ -196,7 +159,7 @@ export async function fetchLemmyPosts(instance: string): Promise<FeedItem[]> {
 
 export async function fetchLemmyCommunity(instance: string, community: string): Promise<FeedItem[]> {
   const data = await getJson(
-    `${instance}/api/v3/post/list?limit=25&sort=Top&type=All&community_name=${encodeURIComponent(community)}`,
+    `${instance}/api/v3/post/list?limit=25&sort=Hot&community_name=${encodeURIComponent(community)}`,
   )
   const posts = data?.posts || []
   return posts
@@ -221,28 +184,46 @@ export async function fetchLemmyCommunity(instance: string, community: string): 
 // Mastodon: already proven in production. Tag timelines and local timelines.
 // ---------------------------------------------------------------------------
 
-const MASTODON_TAGS = ['goodnews', 'upliftingnews', 'wholesome', 'positivity', 'kindness']
-const MASTODON_LOCAL = ['mastodon.social']
+const MASTODON_TAGS = [
+  'goodnews', 'good', 'goodvibes', 'wholesome', 'kindness',
+  'gratitude', 'uplifting', 'inspiration', 'hopeful', 'positive',
+]
+// Instances that answer a tag timeline from anywhere. mastodon.world and
+// social.coop add volume without adding a key.
+const MASTODON_HOSTS = ['mastodon.social', 'mastodon.world', 'social.coop']
+const MASTODON_LOCAL: string[] = []
+
+
+/** A Mastodon post is prose, not a headline. Cut at the first sentence. */
+function mastodonTitle(html: string): string {
+  const text = clean(String(html || '')
+    .replace(/<br\s*\/?>/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/#\w+/g, ' '), 160)
+  if (!text) return ''
+  const sentence = text.split(/(?<=[.!?])\s/)[0] || text
+  return sentence.length >= 24 ? sentence.slice(0, 120).trim() : ''
+}
 
 export async function fetchMastodonTag(instance: string, tag: string): Promise<FeedItem[]> {
   const data = await getJson(`https://${instance}/api/v1/timelines/tag/${tag}?limit=20`)
   if (!Array.isArray(data)) return []
   return data.map((s: any) => ({
     id: id('mastodon', String(s.id)),
-    title: clean((s.content || '').replace(/<[^>]+>/g, ' '), 300) || `Mastodon post ${s.id}`,
-    content: '',
+    title: mastodonTitle(s.content) || `Mastodon post ${s.id}`,
+    content: clean((s.content || '').replace(/<[^>]+>/g, ' '), 500),
     source: 'mastodon' as FeedItem['source'],
-    sourceName: `${instance} #${tag}`,
+    sourceName: `mastodon #${tag}`,
     sourceUrl: s.url || `https://${instance}/@${s.account?.acct}`,
-    author: clean(s.account?.acct || 'mastodon', 60),
+    author: clean(s.account?.acct || s.account?.username || 'mastodon', 60),
     publishedAt: s.created_at ? new Date(s.created_at).toISOString() : new Date().toISOString(),
-    // A tag timeline on #goodnews or #uplift is curated by the platform, so the
-    // same floor applies. Topic tags keep their computed score.
-    positivityScore: ['goodnews', 'uplift'].includes(tag)
-      ? Math.max(8, scorePositivity(String(s.content || ''), tag))
-      : Math.max(6, scorePositivity(String(s.content || ''), tag)),
+    // A tag timeline is curated by the platform, so a post there starts above
+    // the floor. That is the same reasoning as a curated Lemmy community.
+    positivityScore: Math.max(8, scorePositivity(String(s.content || ''), tag)),
     category: categorizeFromTitle(tag),
-    tags: [categorizeFromTitle(tag)],
+    tags: [tag],
+    thumbnail: s.media_attachments?.[0]?.url || undefined,
   }))
 }
 
@@ -269,9 +250,12 @@ export async function fetchMastodonLocal(instance: string): Promise<FeedItem[]> 
 // ---------------------------------------------------------------------------
 
 export const WORLD_RSS_FEEDS: Array<{ name: string; url: string; category: string }> = [
-  { name: 'BBC World', url: 'https://feeds.bbci.co.uk/news/world/rss.xml', category: 'general' },
-  { name: 'NPR', url: 'https://feeds.npr.org/1004/rss.xml', category: 'community' },
-  { name: 'France 24', url: 'https://www.france24.com/en/rss', category: 'general' },
+  { name: 'Good News Network', url: 'https://www.goodnewsnetwork.org/feed/', category: 'general' },
+  { name: 'Upworthy', url: 'https://www.upworthy.com/rss', category: 'inspiration' },
+  { name: 'Optimist Daily', url: 'https://optimistdaily.com/feed/', category: 'inspiration' },
+  { name: 'Reasons to be Cheerful', url: 'https://reasonstobecheerful.world/feed/', category: 'general' },
+  { name: 'Upbeat News', url: 'https://upbeatnews.com/feed/', category: 'general' },
+  { name: 'Tiny Buddha', url: 'https://tinybuddha.com/feed/', category: 'inspiration' },
 ]
 
 export async function fetchWorldRss(feed: { name: string; url: string; category: string }): Promise<FeedItem[]> {
@@ -354,6 +338,82 @@ export async function fetchDogImages(): Promise<FeedItem[]> {
   }))
 }
 
+export async function fetchWikimediaFeatured(): Promise<FeedItem[]> {
+  const data = await getJson('https://api.wikimedia.org/feed/v1/wikipedia/en/featured/')
+  if (!data) return []
+  const items: FeedItem[] = []
+  const push = (title: string, url: string, summary: string) => {
+    if (!title) return
+    items.push({
+      id: id('wikimedia', url || title),
+      title: clean(title, 300),
+      content: clean(summary, 500),
+      source: 'wikimedia' as FeedItem['source'],
+      sourceName: 'Wikipedia featured',
+      sourceUrl: url || 'https://en.wikipedia.org/',
+      author: 'Wikipedia',
+      publishedAt: new Date().toISOString(),
+      positivityScore: scorePositivity(title, summary),
+      category: 'culture' as const,
+      tags: ['culture', 'learning'],
+    })
+  }
+  const tf = data.tfa || data.mostread || {}
+  push(tf.titles?.normalized || tf.title || tf.displaytitle || '', tf.content_urls?.desktop?.page || tf.url || '', tf.extract || tf.extract_html || '')
+  const potd = data.potd || data.image || {}
+  if (potd.title || potd.description) {
+    push(potd.title || 'Picture of the day', potd.description_url || potd.file_page || 'https://commons.wikimedia.org/', potd.description?.text || potd.extract || '')
+  }
+  const dyk = data.dyk || []
+  if (Array.isArray(dyk)) {
+    for (const entry of dyk.slice(0, 3)) {
+      push(entry.content || entry.title || '', entry.links?.[0]?.href || '', 'Did you know')
+    }
+  }
+  return items
+}
+
+export async function fetchTrivia(): Promise<FeedItem[]> {
+  const data = await getJson('https://opentdb.com/api.php?amount=3')
+  const results = data?.results || []
+  return results.map((q: any) => {
+    const answer = (q.correct_answer || '').replace(/&[a-z]+;/g, '')
+    const question = (q.question || '').replace(/&[a-z]+;/g, '')
+    return {
+      id: id('trivia', question),
+      title: clean(`${question}`, 300),
+      content: clean(`Answer: ${answer}`, 500),
+      source: 'trivia' as FeedItem['source'],
+      sourceName: 'Open Trivia DB',
+      sourceUrl: 'https://opentdb.com/',
+      author: 'Open Trivia DB',
+      publishedAt: new Date().toISOString(),
+      positivityScore: 7,
+      category: 'culture' as const,
+      tags: ['culture', 'learning'],
+    }
+  })
+}
+
+export async function fetchAdvice(): Promise<FeedItem[]> {
+  const data = await getJson('https://api.adviceslip.com/advice')
+  const advice = data?.slip?.advice
+  if (!advice) return []
+  return [{
+    id: id('advice', String(data.slip.id)),
+    title: clean(advice, 300),
+    content: '',
+    source: 'advice' as FeedItem['source'],
+    sourceName: 'Advice Slip',
+    sourceUrl: 'https://api.adviceslip.com/',
+    author: 'Advice Slip',
+    publishedAt: new Date().toISOString(),
+    positivityScore: 7,
+    category: 'inspiration' as const,
+    tags: ['inspiration', 'advice'],
+  }]
+}
+
 export async function fetchOpenLibrary(): Promise<FeedItem[]> {
   const data = await getJson('https://openlibrary.org/search.json?q=hope&limit=10&fields=title,author_name,first_publish_year,key')
   const docs = data?.docs || []
@@ -383,16 +443,16 @@ export async function fetchOpenLibrary(): Promise<FeedItem[]> {
  */
 export async function fetchFreeSources(batch: 0 | 1 = 0): Promise<FeedItem[]> {
   const jobs: Array<Promise<FeedItem[]>> = [
-    ...GOOGLE_NEWS_QUERIES.map(fetchGoogleNews),
     ...LEMMY_INSTANCES.map(i => fetchLemmyPosts(i)),
     ...LEMMY_COMMUNITIES.map(c => fetchLemmyCommunity('https://lemmy.world', c)),
-    ...MASTODON_TAGS.map(t => fetchMastodonTag('mastodon.social', t)),
+    ...MASTODON_HOSTS.flatMap(h => MASTODON_TAGS.map(t => fetchMastodonTag(h, t))),
     ...MASTODON_LOCAL.map(i => fetchMastodonLocal(i)),
     ...WORLD_RSS_FEEDS.map(fetchWorldRss),
     fetchSpaceflightNews(),
-    fetchArxiv(),
+    fetchWikimediaFeatured(),
     fetchDogImages(),
-    fetchOpenLibrary(),
+    fetchTrivia(),
+    fetchAdvice(),
   ]
 
   const chosen = jobs.filter((_, index) => index % 2 === batch)
