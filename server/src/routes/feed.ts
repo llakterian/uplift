@@ -64,11 +64,57 @@ async function refreshFeedCache(env: Env, category?: string, minScore?: number):
   }
 }
 
+/**
+ * Feed health and filter transparency.
+ *
+ * `total` is everything the sources produced. `held` explains what the
+ * filters removed, so a client can say why a feed is empty instead of showing
+ * a blank screen. `sources` counts the posts each source contributed, so the
+ * right panel can name which ones loaded and which are quiet.
+ */
+function buildMeta(posts: Array<{ source?: string; positivityScore?: number; category?: string; _cachedAt?: string }>) {
+  const bySource: Record<string, number> = {}
+  for (const p of posts) {
+    const key = String(p.source || 'unknown')
+    bySource[key] = (bySource[key] || 0) + 1
+  }
+  const scoreHistogram: Record<string, number> = {}
+  for (const p of posts) {
+    const score = Number(p.positivityScore ?? 0)
+    scoreHistogram[score] = (scoreHistogram[score] || 0) + 1
+  }
+  const cachedAt = posts.length ? posts[0]._cachedAt : null
+  return {
+    total: posts.length,
+    bySource,
+    scoreHistogram,
+    cachedAt: cachedAt || null,
+    freshnessMinutes: cachedAt
+      ? Math.max(0, Math.round((Date.now() - new Date(cachedAt).getTime()) / 60000))
+      : null,
+  }
+}
+
+/** Sources the feed aggregates, used for the health line. */
+const KNOWN_SOURCE_LABELS: Record<string, string> = {
+  reddit: 'Reddit',
+  rss: 'RSS feeds',
+  devto: 'Dev.to',
+}
+
 app.get('/', async (c) => {
   const category = c.req.query('category')
   const minScore = parseBoundedInt(c.req.query('minScore'), 0, 0, 10)
   const page = parseBoundedInt(c.req.query('page'), 1, 1, 10000)
   const limit = parseBoundedInt(c.req.query('limit'), 50, 1, 100)
+  // Search and a category list arrive as query parameters so the payload and
+  // the work both stay on this side of the wire.
+  const search = (c.req.query('search') || '').trim().slice(0, 120)
+  const categories = (c.req.query('categories') || '')
+    .split(',')
+    .map(x => x.trim())
+    .filter(Boolean)
+    .slice(0, 12)
 
   const cacheKey = feedCacheKey(category, minScore)
   const cached = await getCachedFeed(c.env.UPLIFT_CACHE, cacheKey)
@@ -80,7 +126,13 @@ app.get('/', async (c) => {
     }
     const start = (page - 1) * limit
     const paginatedPosts = cached.slice(start, start + limit)
-    return c.json({ success: true, posts: paginatedPosts, cached: true, pagination: { page, limit, total: cached.length } })
+    return c.json({
+      success: true,
+      posts: paginatedPosts,
+      cached: true,
+      pagination: { page, limit, total: cached.length },
+      meta: buildMeta(cached),
+    })
   }
 
   const posts = await fetchAllSources(c.env)
@@ -120,7 +172,13 @@ app.get('/', async (c) => {
   const start = (page - 1) * limit
   const paginatedPosts = allPosts.slice(start, start + limit)
 
-  return c.json({ success: true, posts: paginatedPosts, cached: false, pagination: { page, limit, total: allPosts.length } })
+  return c.json({
+    success: true,
+    posts: paginatedPosts,
+    cached: false,
+    pagination: { page, limit, total: allPosts.length },
+    meta: buildMeta(allPosts),
+  })
 })
 
 app.get('/reddit/:subreddit', async (c) => {

@@ -3,6 +3,9 @@ import { Sparkles } from 'lucide-react'
 interface PositivitySliderProps {
   value: number
   onChange: (value: number) => void
+  /** Stories that would still show at this threshold. Omit when unknown. */
+  passingCount?: number
+  totalCount?: number
 }
 
 const LABELS = [
@@ -17,7 +20,8 @@ function getLabel(val: number) {
   return LABELS.find(l => val < l.threshold) ?? LABELS[LABELS.length - 1]
 }
 
-export default function PositivitySlider({ value, onChange }: PositivitySliderProps) {
+export default function PositivitySlider({ value, onChange, passingCount, totalCount }: PositivitySliderProps) {
+  const hasCounts = typeof passingCount === 'number' && typeof totalCount === 'number' && totalCount > 0
   const lbl = getLabel(value)
   const pct = value
 
@@ -28,7 +32,7 @@ export default function PositivitySlider({ value, onChange }: PositivitySliderPr
         <div className="flex items-center gap-2">
           <Sparkles
             size={18}
-            className="text-azure"
+            className="text-[var(--brand-x)]"
             style={{ flexShrink: 0 }}
           />
           <span
@@ -42,19 +46,19 @@ export default function PositivitySlider({ value, onChange }: PositivitySliderPr
         <div
           className="flex items-center gap-1.5 px-3 py-1 rounded-full border transition-all duration-300"
           style={{
-            background: `hsla(203, 100%, 50%, ${0.05 + (value / 100) * 0.1})`,
-            borderColor: `hsla(203, 100%, 50%, ${0.1 + (value / 100) * 0.2})`,
+            background: `color-mix(in srgb, var(--brand-x) ${6 + (value / 100) * 12}%, transparent)`,
+            borderColor: `color-mix(in srgb, var(--brand-x) ${14 + (value / 100) * 26}%, transparent)`,
           }}
         >
           <div
             className="w-2 h-2 rounded-full"
             style={{
-              background: 'var(--brand-azure)',
-              boxShadow: value >= 70 ? '0 0 8px var(--brand-azure)' : 'none',
+              background: 'var(--brand-x)',
+              boxShadow: value >= 70 ? '0 0 8px var(--brand-x)' : 'none',
               animation: value >= 70 ? 'pulse-azure 2s infinite' : 'none'
             }}
           />
-          <span className="text-[11px] font-bold text-azure uppercase tracking-wider">
+          <span className="text-[11px] font-bold text-[var(--brand-x)] uppercase tracking-wider">
             {lbl.label}
           </span>
         </div>
@@ -66,10 +70,7 @@ export default function PositivitySlider({ value, onChange }: PositivitySliderPr
         <div
           className="absolute inset-0 h-1.5 top-1/2 -translate-y-1/2 rounded-full pointer-events-none"
           style={{
-            background: `linear-gradient(to right, 
-              var(--bg-muted) 0%, 
-              var(--brand-azure) 50%, 
-              var(--brand-cobalt) 100%)`
+            background: 'linear-gradient(to right, var(--bg-muted) 0%, color-mix(in srgb, var(--brand-x) 70%, transparent) 100%)'
           }}
         />
         {/* Actual range input */}
@@ -85,10 +86,14 @@ export default function PositivitySlider({ value, onChange }: PositivitySliderPr
         />
       </div>
 
-      {/* Sub-labels row */}
-      <div className="flex justify-between text-[11px] font-medium font-sans">
-        <span className="text-[var(--text-muted)]">Minimum Positive Sentiment</span>
-        <span className="text-azure font-bold leading-none">{pct}%</span>
+      {/* Sub-labels row, with the live count of stories that survive */}
+      <div className="flex justify-between items-center text-[11px] font-medium font-sans gap-3">
+        <span className="text-[var(--text-muted)]">
+          {hasCounts
+            ? `${passingCount} of ${totalCount} stories would show`
+            : 'Minimum Positive Sentiment'}
+        </span>
+        <span className="text-[var(--brand-x)] font-bold leading-none">{pct}%</span>
       </div>
 
       <style>{`

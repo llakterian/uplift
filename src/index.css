@@ -12,8 +12,11 @@
      black surfaces, near-white text, a hot accent, tight
      radii, short purposeful motion.
      ============================================= */
-  --brand-x: #ff5c35;
-  --brand-x-dark: #ff7a58;
+  /* Uplift carries the Rare UI black surface with a teal accent: a good news
+     app reads warmer in teal than in the signature orange, and teal still
+     clears contrast on black. Dark is the default mode. */
+  --brand-x: #2dd4bf;
+  --brand-x-dark: #5eead4;
   --brand-green: #00ba7c;
 
   --bg: #000000;
@@ -46,9 +49,9 @@
 
 /* The second mode: the Easy UI light token set. */
 html:not(.dark) {
-  --brand-x: #1d9bf0;
-  --brand-x-dark: #1a8cd8;
-  --brand-green: #00ba7c;
+  --brand-x: #0d9488;
+  --brand-x-dark: #0f766e;
+  --brand-green: #059669;
 
   --bg: #ffffff;
   --bg-surface: #f7f9f9;
@@ -1357,3 +1360,108 @@ button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   background: var(--brand-x);
   box-shadow: 0 0 14px var(--brand-x);
 }
+
+/* =============================================
+   CATEGORY CHIP ICON TILE
+   A small tinted square behind each glyph, so the
+   icons read as a set instead of loose outlines.
+   ============================================= */
+.cat-icon-tile {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background var(--dur-hover) var(--ease), color var(--dur-hover) var(--ease);
+}
+
+/* =============================================
+   SOURCE MARK: the tile that replaces the plain dot
+   ============================================= */
+.source-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--brand-x);
+  background: color-mix(in srgb, var(--brand-x) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-x) 22%, transparent);
+}
+.source-mark.is-warn {
+  color: #ffad1f;
+  background: color-mix(in srgb, #ffad1f 12%, transparent);
+  border-color: color-mix(in srgb, #ffad1f 26%, transparent);
+}
+.source-mark.is-off {
+  color: var(--text-muted);
+  background: var(--bg-hover);
+  border-color: var(--border);
+}
+
+/* =============================================
+   OFFLINE BANNER and SEARCH SHORTCUTS
+   ============================================= */
+.offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, #ffad1f 10%, transparent);
+  border-bottom: 1px solid var(--border);
+}
+.search-wrap { position: relative; }
+.search-kbd {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  pointer-events: none;
+}
+.recent-searches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 4px 0;
+}
+.recent-chip {
+  font-size: 11px;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  background: transparent;
+  border-radius: var(--radius-full);
+  padding: 4px 10px;
+  cursor: pointer;
+  transition: color var(--dur-hover) var(--ease), border-color var(--dur-hover) var(--ease);
+}
+.recent-chip:hover { color: var(--brand-x); border-color: var(--brand-x); }
+
+/* Feed health line */
+.health-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 10px 16px 0;
+}
+.health-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-green);
+  flex-shrink: 0;
+}
+.health-dot.is-warn { background: #ffad1f; }
+.health-dot.is-off { background: var(--text-muted); }

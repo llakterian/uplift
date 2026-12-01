@@ -16,9 +16,9 @@ export default function ExplorePage({ lang }: ExplorePageProps) {
     async function load() {
       setLoading(true)
       try {
-        const data = await fetchFeed(lang)
+        const { items } = await fetchFeed(lang)
         // Show highest positivity items as "trending"
-        const sorted = [...data].sort((a, b) => b.positivityScore - a.positivityScore)
+        const sorted = [...items].sort((a, b) => b.positivityScore - a.positivityScore)
         setTrending(sorted.slice(0, 10))
       } catch (e) {
         console.error(e)

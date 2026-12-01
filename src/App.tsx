@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
 import { HashRouter, Routes, Route, Navigate, NavLink } from 'react-router-dom'
 import {
-  LayoutGrid, Bookmark, Settings as SettingsIcon, Users, Search, Plus
+  LayoutGrid, Bookmark, Settings as SettingsIcon, Users, Search, Plus,
+  MessageCircle, Code2, Rss, ShieldCheck
 } from 'lucide-react'
 import InstallBanner from './components/InstallBanner'
 import FeedPage from './pages/FeedPage'
@@ -14,6 +15,22 @@ import { DEFAULT_PREFS, UserPreferences } from './types'
 import { Language } from './services/api'
 import { AuthUser, fetchSessionUser, logout as logoutSession } from './services/auth'
 import { addServerBookmark, fetchServerBookmarkIds, getBookmarkPayload, removeServerBookmark } from './services/api'
+import type { FeedMeta } from './services/api'
+import type { LucideIcon } from 'lucide-react'
+
+const RECENT_KEY = 'uplift_recent_searches'
+const HEALTH_KEY = 'uplift_feed_meta'
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string').slice(0, 5) : []
+  } catch {
+    return []
+  }
+}
 
 function loadPrefs() {
   try {
@@ -45,6 +62,8 @@ export default function App() {
   })
   const [session, setSession] = useState<AuthUser | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  const [recentSearches, setRecentSearches] = useState<string[]>(loadRecentSearches)
+  const [health, setHealth] = useState<FeedMeta | null>(null)
 
   useEffect(() => {
     const root = document.documentElement
@@ -60,6 +79,53 @@ export default function App() {
 
   useEffect(() => { savePrefs(prefs) }, [prefs])
   useEffect(() => { localStorage.setItem('uplift_lang', lang) }, [lang])
+
+  // "/" focuses the search box from anywhere, Escape clears it. Both are the
+  // conventions every reader already knows, and neither needs a settings page.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      if (e.key === '/' && !typing) {
+        e.preventDefault()
+        document.getElementById('uplift-search')?.focus()
+        return
+      }
+      if (e.key === 'Escape' && !typing && searchQuery) {
+        setSearchQuery('')
+        document.getElementById('uplift-search')?.blur()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [searchQuery])
+
+  // Keep the last few distinct searches, most recent first.
+  useEffect(() => {
+    const term = searchQuery.trim()
+    if (term.length < 2) return
+    const id = setTimeout(() => {
+      setRecentSearches(prev => {
+        const next = [term, ...prev.filter(t => t !== term)].slice(0, 5)
+        try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch { /* quota */ }
+        return next
+      })
+    }, 900)
+    return () => clearTimeout(id)
+  }, [searchQuery])
+
+  // Feed health comes from the same response the feed page renders.
+  useEffect(() => {
+    const read = () => {
+      try {
+        const raw = localStorage.getItem(HEALTH_KEY)
+        setHealth(raw ? JSON.parse(raw) as FeedMeta : null)
+      } catch { setHealth(null) }
+    }
+    read()
+    window.addEventListener('uplift:feed-meta', read)
+    return () => window.removeEventListener('uplift:feed-meta', read)
+  }, [])
 
   // Restore the session from the stored token on load.
   useEffect(() => {
@@ -239,25 +305,45 @@ export default function App() {
               {/* Search bar */}
               <div className="relative mb-4">
                 <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
-                <input
-                  type="text"
-                  placeholder="Search feeds..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-[var(--bg-muted)] border-none rounded-full py-2.5 pl-11 pr-4 text-[var(--text-primary)] text-[15px] focus:outline-none focus:ring-1 focus:ring-[var(--brand-x)] focus:bg-[var(--bg)] transition-colors"
-                  style={{ fontFamily: '-apple-system, BlinkMacSystemFont, sans-serif' }}
-                />
+                <div className="search-wrap">
+                  <input
+                    id="uplift-search"
+                    type="text"
+                    placeholder="Search feeds..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-[var(--bg-muted)] border-none rounded-full py-2.5 pl-11 pr-14 text-[var(--text-primary)] text-[15px] focus:outline-none focus:ring-1 focus:ring-[var(--brand-x)] focus:bg-[var(--bg)] transition-colors"
+                    style={{ fontFamily: "'Inter', 'Inter Fallback', -apple-system, sans-serif" }}
+                  />
+                  {!searchQuery && <span className="search-kbd">/ to search</span>}
+                </div>
+                {/* Recent searches, shown above the fold and one tap away */}
+                {recentSearches.length > 0 && !searchQuery && (
+                  <div className="recent-searches">
+                    {recentSearches.map(term => (
+                      <button
+                        key={term}
+                        className="recent-chip"
+                        onClick={() => setSearchQuery(term)}
+                      >
+                        {term}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Verified Sources box */}
               <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid var(--border)', background: 'var(--bg-muted)' }}>
                 <h2 className="font-bold text-xl px-4 pt-3 pb-2" style={{ letterSpacing: '-0.02em' }}>Verified Sources</h2>
                 <div className="flex flex-col">
-                  {[
-                    { name: 'Reddit Positive', handle: 'r/UpliftingNews', url: 'https://reddit.com/r/UpliftingNews' },
-                    { name: 'Dev.to High-Value', handle: 'dev.to', url: 'https://dev.to' },
-                    { name: 'RSS Global Uplift', handle: 'rss feed', url: '#' },
-                  ].map((src, i) => (
+                  {([
+                    { name: 'Reddit Positive', handle: 'r/UpliftingNews', url: 'https://reddit.com/r/UpliftingNews', icon: MessageCircle, key: 'reddit' },
+                    { name: 'Dev.to High-Value', handle: 'dev.to', url: 'https://dev.to', icon: Code2, key: 'devto' },
+                    { name: 'RSS Global Uplift', handle: 'rss feed', url: '#', icon: Rss, key: 'rss' },
+                  ] as Array<{ name: string; handle: string; url: string; icon: LucideIcon; key: string }>)
+                    .map(src => ({ ...src, count: health?.bySource?.[src.key] }))
+                    .map((src, i) => (
                     <a
                       key={i}
                       href={src.url}
@@ -266,12 +352,17 @@ export default function App() {
                       className="flex items-center gap-3 px-4 py-3 hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
                       style={{ textDecoration: 'none', color: 'var(--text-primary)' }}
                     >
-                      <div className="w-10 h-10 rounded-full bg-[var(--bg-hover)] flex items-center justify-center flex-shrink-0">
-                        <div className="w-4 h-4 rounded-full bg-[var(--brand-x)]" />
+                      <div className={`source-mark${typeof src.count === 'number' && src.count === 0 ? ' is-off' : ''}`}>
+                        <src.icon size={18} strokeWidth={1.8} />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-bold text-[15px] truncate">{src.name}</div>
-                        <div className="text-[13px] text-[var(--text-muted)]">{src.handle}</div>
+                        <div className="font-bold text-[15px] truncate flex items-center gap-1.5">
+                          {src.name}
+                          <ShieldCheck size={13} style={{ color: 'var(--brand-x)' }} />
+                        </div>
+                        <div className="text-[13px] text-[var(--text-muted)]">
+                          {src.handle} · {typeof src.count === 'number' ? `${src.count} stories` : 'status unknown'}
+                        </div>
                       </div>
                     </a>
                   ))}

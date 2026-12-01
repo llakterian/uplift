@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { FlaskConical, Users, Heart, Zap, PawPrint, Laptop } from 'lucide-react'
+import { FlaskConical, UsersRound, HeartPulse, Lightbulb, Rabbit, Cpu } from 'lucide-react'
 import { CATEGORIES } from '../types'
 
 interface CategoryFilterProps {
@@ -7,13 +7,16 @@ interface CategoryFilterProps {
   onChange: (categories: string[]) => void
 }
 
+// One icon per category, chosen for the subject rather than for a generic
+// symbol: a community is people, health is a heartbeat, inspiration is a bulb,
+// animals is an animal, tech is a chip.
 const ICONS: Record<string, LucideIcon> = {
   science: FlaskConical,
-  community: Users,
-  health: Heart,
-  inspiration: Zap,
-  animals: PawPrint,
-  tech: Laptop,
+  community: UsersRound,
+  health: HeartPulse,
+  inspiration: Lightbulb,
+  animals: Rabbit,
+  tech: Cpu,
 }
 
 export default function CategoryFilter({ selected, onChange }: CategoryFilterProps) {
@@ -52,9 +55,20 @@ export default function CategoryFilter({ selected, onChange }: CategoryFilterPro
             id={`category-${cat.id}`}
             onClick={() => toggle(cat.id)}
             className={`chip${isActive ? ' active' : ''}`}
-            style={{ flexShrink: 0 }}
+            aria-pressed={isActive}
+            style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 7 }}
           >
-            {Icon && <Icon size={13} />}
+            {Icon && (
+              <span
+                className="cat-icon-tile"
+                style={{
+                  background: isActive ? 'rgba(255,255,255,0.18)' : 'color-mix(in srgb, var(--brand-x) 16%, transparent)',
+                  color: isActive ? '#fff' : 'var(--brand-x)',
+                }}
+              >
+                <Icon size={13} strokeWidth={1.9} />
+              </span>
+            )}
             {cat.label}
           </button>
         )

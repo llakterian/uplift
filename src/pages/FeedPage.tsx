@@ -8,7 +8,19 @@ import PositivitySlider from '../components/PositivitySlider'
 import CategoryFilter from '../components/CategoryFilter'
 import { fetchFeed, fetchDailyDigest, fetchAIDeepDive, Language } from '../services/api'
 import { FeedItem } from '../types'
+import { WifiOff } from 'lucide-react'
 import { sanitizeHtml } from '../utils/security'
+import { loadOfflineFeed, saveOfflineFeed } from '../utils/offlineCache'
+import type { FeedMeta } from '../services/api'
+
+/** Put the feed metadata where the shell can read it for the health line. */
+function publishMeta(meta: FeedMeta | null) {
+  try {
+    if (meta) localStorage.setItem('uplift_feed_meta', JSON.stringify(meta))
+    else localStorage.removeItem('uplift_feed_meta')
+  } catch { /* quota, ignore */ }
+  window.dispatchEvent(new Event('uplift:feed-meta'))
+}
 
 interface FeedPageProps {
     positivityFilter: number
@@ -43,30 +55,66 @@ export default function FeedPage({
     const [deepDiveExplanation, setDeepDiveExplanation] = useState<string>('')
     const [deepDiveLoading, setDeepDiveLoading] = useState(false)
     const [lightboxImage, setLightboxImage] = useState<string | null>(null)
+    const [offlineSince, setOfflineSince] = useState<string | null>(null)
+    const [meta, setMeta] = useState<FeedMeta | null>(null)
     const intervalRef = useRef<number | null>(null)
 
     const load = useCallback(async (refresh = false) => {
         if (refresh) {
             setRefreshing(true)
             try {
-                const data = await fetchFeed(lang)
-                setAllFeed(data)
+                const { items, meta: feedMeta } = await fetchFeed(lang, {
+                    minScore: positivityFilter,
+                    categories: selectedCategories,
+                    search: searchQuery,
+                })
+                setAllFeed(items)
+                setMeta(feedMeta)
+                saveOfflineFeed(items)
+                setOfflineSince(null)
+                publishMeta(feedMeta)
+            } catch {
+                // Offline: show the stored stories and say so.
+                const cached = loadOfflineFeed()
+                if (cached) {
+                    setAllFeed(cached.items)
+                    setOfflineSince(cached.savedAt)
+                }
             } finally {
                 setRefreshing(false)
             }
         } else {
             setLoading(true)
             try {
-                const data = await fetchFeed(lang)
-                setAllFeed(data)
+                const { items, meta: feedMeta } = await fetchFeed(lang, {
+                    minScore: positivityFilter,
+                    categories: selectedCategories,
+                    search: searchQuery,
+                })
+                setAllFeed(items)
+                setMeta(feedMeta)
+                saveOfflineFeed(items)
+                setOfflineSince(null)
+                publishMeta(feedMeta)
                 setVisible(20)
-                const digest = await fetchDailyDigest(lang)
-                if (digest.intro) setIntro(digest.intro)
+                try {
+                    const digest = await fetchDailyDigest(lang)
+                    if (digest.intro) setIntro(digest.intro)
+                } catch {
+                    // The digest is decoration, never a reason to blank the feed.
+                }
+            } catch {
+                // Offline or a failing worker: fall back to the stored stories.
+                const cached = loadOfflineFeed()
+                if (cached) {
+                    setAllFeed(cached.items)
+                    setOfflineSince(cached.savedAt)
+                }
             } finally {
                 setLoading(false)
             }
         }
-    }, [lang])
+    }, [lang, positivityFilter, selectedCategories, searchQuery])
 
     useEffect(() => {
         if (autoRefresh) {
@@ -195,6 +243,37 @@ export default function FeedPage({
               </div>
             )}
 
+            {/* Offline banner */}
+            {offlineSince && (
+                <div className="offline-banner">
+                    <WifiOff size={13} />
+                    <span>
+                        {lang === 'sw'
+                            ? `Nje ya mtandao. Hadithi zilizohifadhiwa hadi ${offlineSince.slice(0, 10)}.`
+                            : `Offline. Showing stories stored on ${offlineSince.slice(0, 10)}.`}
+                    </span>
+                </div>
+            )}
+
+            {/* Feed health: which sources answered, and how fresh */}
+            {meta && !offlineSince && (
+                <div className="health-line">
+                    <span className={`health-dot${(meta.freshnessMinutes ?? 0) > 30 ? ' is-warn' : ''}`} />
+                    <span>
+                        {Object.entries(meta.bySource).map(([src, n]) => `${src} ${n}`).join(' · ') || 'no sources'}
+                        {' · '}
+                        {lang === 'sw'
+                            ? `${meta.total} hadithi`
+                            : `${meta.total} stories from ${Object.keys(meta.bySource).length} sources`}
+                        {meta.freshnessMinutes != null && (
+                            lang === 'sw'
+                                ? ` · imesasisha dakika ${meta.freshnessMinutes}`
+                                : ` · refreshed ${meta.freshnessMinutes} min ago`
+                        )}
+                    </span>
+                </div>
+            )}
+
             {/* Intro banner */}
             {intro && (
                 <div className="px-4 py-3 border-b border-[var(--border)]" style={{ background: 'color-mix(in srgb, var(--brand-x) 8%, transparent)' }}>
@@ -209,7 +288,12 @@ export default function FeedPage({
             <div className="x-filters">
                 <CategoryFilter selected={selectedCategories} onChange={onCategoriesChange} />
                 <div className="x-filter-right">
-                    <PositivitySlider value={positivityFilter} onChange={onPositivityFilterChange} />
+                    <PositivitySlider
+                    value={positivityFilter}
+                    onChange={onPositivityFilterChange}
+                    passingCount={allFeed.filter(i => i.positivityScore >= positivityFilter / 10).length}
+                    totalCount={allFeed.length}
+                  />
                     <button
                         className={`x-auto-btn ${autoRefresh ? 'active' : ''}`}
                         onClick={() => setAutoRefresh(!autoRefresh)}

@@ -52,27 +52,18 @@ export const POSITIVE_DEVTO_TAGS = [
   'productivity', 'career', 'motivation', 'opensource', 'javascript', 'python', 'webdev'
 ]
 
-// RSS feeds
+// RSS feeds. Every URL here was verified to return items on 2026-12-01 by
+// tools/check_feeds.py. Feeds that 404, 403 or return an empty list are not
+// kept: a dead feed is a source that silently feeds nothing.
 export const POSITIVE_RSS_FEEDS = [
   { name: 'Good News Network', url: 'https://www.goodnewsnetwork.org/feed/', category: 'general' },
-  { name: 'Positive News', url: 'https://www.positive.news/feed/', category: 'general' },
-  { name: 'Upworthy', url: 'https://www.upworthy.com/rss', category: 'inspiration' },
-  { name: 'BBC Good News', url: 'https://feeds.bbci.co.uk/news/happy/feed.xml', category: 'general' },
+  { name: 'Science Daily', url: 'https://www.sciencedaily.com/rss/all.xml', category: 'science' },
   { name: 'Reasons to be Cheerful', url: 'https://reasonstobecheerful.world/feed/', category: 'general' },
+  { name: 'Upworthy', url: 'https://www.upworthy.com/rss', category: 'inspiration' },
   { name: 'Optimist Daily', url: 'https://optimistdaily.com/feed/', category: 'inspiration' },
-  { name: 'World Good News', url: 'https://www.goodnewsarea.com/feed/', category: 'general' },
-  { name: 'Good News from Ireland', url: 'https://www.goodnewsireland.com/feed/', category: 'community' },
-  { name: 'Upbeat News', url: 'https://upbeatnews.com/feed/', category: 'general' },
-  { name: 'Nonstop Zen', url: 'https://nonstopzen.com/feed/', category: 'inspiration' },
-  { name: 'Goalcast', url: 'https://www.goalcast.com/feed/', category: 'inspiration' },
-  { name: 'Science Daily Good', url: 'https://www.sciencedaily.com/rss/all.xml', category: 'science' },
-  { name: 'Mindbodygreen', url: 'https://www.mindbodygreen.com/rss', category: 'health' },
   { name: 'Tiny Buddha', url: 'https://tinybuddha.com/feed/', category: 'inspiration' },
-  { name: 'Art Limited', url: 'https://www.artlimited.net/rss/photo.xml', category: 'art' },
-  { name: '500px Popular', url: 'https://500px.com/popular.rss', category: 'photography' },
-  // Kenyan / East African sources
-  { name: 'Tuko Good News', url: 'https://www.tuko.co.ke/feeds/good-news.rss', category: 'community' },
-  { name: 'Nation Africa', url: 'https://nation.africa/rss', category: 'general' },
+  { name: 'Upbeat News', url: 'https://upbeatnews.com/feed/', category: 'general' },
+  { name: 'Capital FM Kenya', url: 'https://www.capitalfm.co.ke/feed/', category: 'community' },
 ]
 
 const HACKER_NEWS_URL = 'https://hacker-news.firebaseio.com/v0/'
@@ -232,7 +223,7 @@ export async function fetchRedditPosts(subreddit: string): Promise<FeedItem[]> {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 6000)
     const response = await fetch(`https://www.reddit.com/r/${subreddit}/hot.json?limit=10`, {
-      headers: { 'User-Agent': 'Uplift/1.0' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Uplift/1.0; +https://uplift.us.ci)' },
       signal: controller.signal
     })
     clearTimeout(timeout)
@@ -263,7 +254,7 @@ export async function fetchRSSFeed(feedUrl: string, feedName: string): Promise<F
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 5000)
     const response = await fetch(feedUrl, {
-      headers: { 'User-Agent': 'Uplift/1.0' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Uplift/1.0; +https://uplift.us.ci)' },
       signal: controller.signal
     })
     clearTimeout(timeout)
@@ -300,7 +291,7 @@ export async function fetchDevToArticles(tag: string): Promise<FeedItem[]> {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 5000)
     const response = await fetch(`https://dev.to/api/articles?tag=${encodeURIComponent(tag)}&per_page=4&top=7`, {
-      headers: { 'User-Agent': 'Uplift/1.0' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Uplift/1.0; +https://uplift.us.ci)' },
       signal: controller.signal
     })
     clearTimeout(timeout)
@@ -330,7 +321,7 @@ export async function fetchMastodonPosts(instance: string, tag: string): Promise
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 10000)
     const response = await fetch(`https://${encodeURIComponent(instance)}/api/v1/timelines/tag/${encodeURIComponent(tag)}?limit=10`, {
-      headers: { 'User-Agent': 'Uplift/1.0' },
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Uplift/1.0; +https://uplift.us.ci)' },
       signal: controller.signal
     })
     clearTimeout(timeout)
@@ -394,7 +385,7 @@ export async function fetchYouTubeRSS(channelId: string, channelName: string): P
   try {
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 8000)
-    const response = await fetch(feedUrl, { headers: { 'User-Agent': 'Uplift/1.0' }, signal: controller.signal })
+    const response = await fetch(feedUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Uplift/1.0; +https://uplift.us.ci)' }, signal: controller.signal })
     clearTimeout(timeout)
     if (!response.ok) return []
     const xml = await response.text()
@@ -440,7 +431,7 @@ export async function fetchXTwitterPosts(username: string, bearerToken?: string)
       const rssUrl = `https://nitter.net/${username}/rss`
       const controller = new AbortController()
       const timeout = setTimeout(() => controller.abort(), 5000)
-      const response = await fetch(rssUrl, { headers: { 'User-Agent': 'Uplift/1.0' }, signal: controller.signal })
+      const response = await fetch(rssUrl, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Uplift/1.0; +https://uplift.us.ci)' }, signal: controller.signal })
       clearTimeout(timeout)
       if (!response.ok) return []
       const xml = await response.text()

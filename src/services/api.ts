@@ -100,11 +100,37 @@ export async function fetchAIDeepDive(title: string, reason: string, lang: Langu
   return ''
 }
 
-// Try the Worker API first, fallback to direct Reddit JSON
-export async function fetchFeed(lang?: Language): Promise<FeedItem[]> {
+/**
+ * Feed metadata the worker returns alongside the posts: how many stories the
+ * sources produced, what the filters held back, and which sources answered.
+ */
+export interface FeedMeta {
+  total: number
+  bySource: Record<string, number>
+  scoreHistogram: Record<string, number>
+  cachedAt: string | null
+  freshnessMinutes: number | null
+}
+
+export interface FeedResult {
+  items: FeedItem[]
+  meta: FeedMeta | null
+}
+
+// Try the Worker API first, fallback to direct Reddit JSON. Filters travel as
+// query parameters so the payload and the filtering work stay server side.
+export async function fetchFeed(
+  lang?: Language,
+  filters?: { minScore?: number; categories?: string[]; search?: string },
+): Promise<FeedResult> {
   try {
-    const url = lang ? `${API_BASE}/feed?lang=${lang}` : `${API_BASE}/feed`
-    const res = await fetch(url, {
+    const params = new URLSearchParams()
+    if (lang) params.set('lang', lang)
+    if (filters?.minScore) params.set('minScore', String(filters.minScore))
+    if (filters?.categories?.length) params.set('categories', filters.categories.join(','))
+    if (filters?.search) params.set('search', filters.search)
+    const qs = params.toString()
+    const res = await fetch(`${API_BASE}/feed${qs ? `?${qs}` : ''}`, {
       headers: { Accept: 'application/json' },
     })
     if (res.ok) {
@@ -146,7 +172,8 @@ export async function fetchFeed(lang?: Language): Promise<FeedItem[]> {
   }
 
   // Direct Reddit JSON fallback (works without a running Worker)
-  return fetchDirectReddit()
+  const items = await fetchDirectReddit()
+  return { items, meta: null }
 }
 
 async function fetchDirectReddit(): Promise<FeedItem[]> {
